@@ -28,3 +28,9 @@
 .tabLabel {
   line-height: 1.2;
 }
+/* Keep the extra admin tab and the last schedule label visible at 1280px. */
+@media (max-width: 85em) {
+  .list:has(.tab:nth-child(11)) .tab {
+    padding-inline: 6px;
+  }
+}

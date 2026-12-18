@@ -2881,7 +2881,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run an admin command through the agent (save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop) */
+        /**
+         * Run a command through the agent
+         * @description Only administrators may send dalinha or dalinha_abort. The server agent runs the event without a client plugin. Neither command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2905,8 +2908,10 @@ export interface paths {
                         "application/json": components["schemas"]["AgentCommandResult"];
                     };
                 };
+                403: components["responses"]["Error"];
                 /** @description Agent not installed or instance not running */
                 409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -4953,6 +4958,8 @@ export interface components {
             /** @description Platform id (Steam id or PlayFab id) */
             host: string;
             character_id?: string;
+            /** @description Opaque token issued by the server for this live character session. Only returned to administrators by GET /agent. */
+            dalinha_token?: string;
             /** @description The player shares their position on the map */
             visible: boolean;
             position?: components["schemas"]["Vec3"];
@@ -4982,6 +4989,14 @@ export interface components {
             remaining_seconds: number;
             position: components["schemas"]["Vec3"];
         };
+        /** @description Current or most recent run. Recovery blocks new events until the pending return is resolved. Only returned to administrators by GET /agent. */
+        DalinhaStatus: {
+            /** @enum {string} */
+            phase: "idle" | "preparing" | "travelling" | "ritual" | "returning" | "completed" | "aborted" | "failed" | "recovery";
+            run_id?: string;
+            target_name?: string;
+            detail?: string;
+        };
         AgentStatus: {
             agent_version: string;
             game_version?: string;
@@ -4991,6 +5006,7 @@ export interface components {
             /** Format: date-time */
             captured_at: string;
             world: components["schemas"]["AgentWorld"];
+            dalinha?: components["schemas"]["DalinhaStatus"];
             /** @description Progression keys (boss defeats etc.); world modifiers are split out into modifiers (1.11+) */
             global_keys: string[];
             /** @description World difficulty modifiers (preset */
@@ -5027,8 +5043,8 @@ export interface components {
         };
         AgentCommandRequest: {
             /** @enum {string} */
-            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop";
-            /** @description Player name or platform id (kick */
+            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop" | "dalinha" | "dalinha_abort";
+            /** @description Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits. */
             target?: string;
             /** @description Text shown to every player (broadcast */
             message?: string;

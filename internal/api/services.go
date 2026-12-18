@@ -210,8 +210,8 @@ func RequestedBy(r *http.Request) string {
 // AgentService is the Valheim UI Agent integration (internal/agent).
 type AgentService interface {
 	// Info reports the agent's install/connection state and last snapshot;
-	// includeHidden keeps positions of players hiding on the map.
-	Info(ctx context.Context, instanceID string, includeHidden bool) (*domain.AgentInfo, error)
+	// role determines access to hidden positions and private event details.
+	Info(ctx context.Context, instanceID string, role domain.Role) (*domain.AgentInfo, error)
 	Command(ctx context.Context, instanceID string, req domain.AgentCommandRequest) (*domain.AgentCommandResult, error)
 	// Catalog returns the pickers for the key and event commands.
 	Catalog(ctx context.Context, instanceID string) (*domain.AgentCatalog, error)

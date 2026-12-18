@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <Compile Include="../SurvivalDeathKeys.cs" Link="SurvivalDeathKeys.cs" />
+    <Compile Include="../DalinhaProtocol.cs" Link="DalinhaProtocol.cs" />
     <Reference Include="assembly_valheim">
       <HintPath>$(ValheimManaged)/assembly_valheim.dll</HintPath>
       <Private>false</Private>

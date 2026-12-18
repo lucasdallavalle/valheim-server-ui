@@ -57,7 +57,12 @@ export function ScheduleModal({
       note: (v) => (v.length <= 100 ? null : 'Max 100 characters'),
       message: (v, values) =>
         values.kind === 'announce' && !v.trim() ? 'Required' : v.length <= 500 ? null : 'Max 500 characters',
-      command: (v, values) => (values.kind === 'command' && !v.trim() ? 'Required' : null),
+      command: (v, values) => {
+        if (values.kind !== 'command') return null
+        if (!v.trim()) return 'Required'
+        if (/^dalinha(_abort)?$/i.test(v.trim())) return 'Dalinha requires a live session and cannot be scheduled.'
+        return null
+      },
     },
   })
 

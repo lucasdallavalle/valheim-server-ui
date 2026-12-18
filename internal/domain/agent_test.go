@@ -30,6 +30,11 @@ func TestValidateAgentCommand(t *testing.T) {
 		{"event half anchor", AgentCommandRequest{Command: "event", Event: "raid", X: f64(1)}, 1},
 		{"event full anchor", AgentCommandRequest{Command: "event", Event: "raid", X: f64(1), Z: f64(2)}, 0},
 		{"eventstop no args", AgentCommandRequest{Command: "eventstop"}, 0},
+		{"Dalinha session", AgentCommandRequest{Command: "dalinha", Target: "0123456789abcdef0123456789abcdef"}, 0},
+		{"Dalinha extra field", AgentCommandRequest{Command: "dalinha", Target: "0123456789abcdef0123456789abcdef", Message: "extra"}, 1},
+		{"Dalinha uppercase id", AgentCommandRequest{Command: "dalinha", Target: "0123456789ABCDEF0123456789abcdef"}, 1},
+		{"Dalinha abort missing id", AgentCommandRequest{Command: "dalinha_abort"}, 1},
+		{"Dalinha empty GUID", AgentCommandRequest{Command: "dalinha_abort", Target: "00000000000000000000000000000000"}, 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

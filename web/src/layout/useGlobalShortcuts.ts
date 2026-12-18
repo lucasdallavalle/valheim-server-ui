@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react'
 import { useHotkeys } from '@mantine/hooks'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
-import { INSTANCE_TABS, isInstanceTab } from '../features/instances/tabs'
+import { instanceTabs, isInstanceTab } from '../features/instances/tabs'
 import { IDLE_SEQUENCE, isEditableTarget, isInsideDialog, stepSequence, type SequenceState } from '../lib/keySequence'
 import { parseInstanceRoute } from '../lib/routes'
 import { GO_SEQUENCES } from './shortcuts'
@@ -52,10 +52,11 @@ export function useGlobalShortcuts({ openPalette, openHelp, toggleSidebar }: Use
       }
 
       if ((e.key === '[' || e.key === ']') && !e.metaKey && current && isInstanceTab(current.tab)) {
-        const idx = INSTANCE_TABS.indexOf(current.tab)
-        const nextIdx = clampIndex(idx + (e.key === '[' ? -1 : 1), INSTANCE_TABS.length)
+        const tabs = instanceTabs(hasRole('admin'))
+        const idx = tabs.indexOf(current.tab)
+        const nextIdx = clampIndex(idx + (e.key === '[' ? -1 : 1), tabs.length)
         e.preventDefault()
-        navigate(`/instances/${current.id}/${INSTANCE_TABS[nextIdx]}`)
+        navigate(`/instances/${current.id}/${tabs[nextIdx]}`)
         return
       }
 

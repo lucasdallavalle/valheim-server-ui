@@ -32,11 +32,13 @@ const defaultTailLines = 500
 
 // Service implements api.InstanceService on top of the instances table.
 type Service struct {
-	db  *sql.DB
-	bus domain.Publisher
-	sup supervisor.Supervisor
-	cfg config.Config
-	log *slog.Logger
+	updateMu        sync.Mutex
+	applyWorldRules WorldRulesApplier
+	db              *sql.DB
+	bus             domain.Publisher
+	sup             supervisor.Supervisor
+	cfg             config.Config
+	log             *slog.Logger
 
 	mu        sync.RWMutex
 	enrichers []domain.StatusEnricher
@@ -235,11 +237,14 @@ func (s *Service) checkPortOverlap(ctx context.Context, selfID string, port int)
 }
 
 func (s *Service) Update(ctx context.Context, id string, name *string, cfg *domain.InstanceConfig, autostart *bool) (*domain.Instance, error) {
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
 	r, err := s.getRow(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
+	oldCfg := r.Config
 	configChanged := false
 	if name != nil {
 		if err := validateDisplayName(*name); err != nil {
@@ -271,7 +276,27 @@ func (s *Service) Update(ctx context.Context, id string, name *string, cfg *doma
 		if err != nil {
 			return nil, domain.Wrap(domain.CodeInternal, "check instance status", err)
 		}
-		if st.State == supervisor.StateRunning || st.State == supervisor.StateStarting {
+		changes := worldRuleChanges(oldCfg, r.Config)
+		running := st.State == supervisor.StateRunning
+		paths := s.Paths(id)
+		applied := false
+		if running && len(changes) > 0 && oldCfg.World == r.Config.World && oldCfg.BepInExEnabled && s.applyWorldRules != nil {
+			applied, err = s.applyWorldRules(ctx, paths, oldCfg.Port, changes)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if applied {
+			if err := recordLiveRules(paths, r.Config); err != nil {
+				return nil, domain.Wrap(domain.CodeInternal, "record live rules", err)
+			}
+			oldCfg.Preset, oldCfg.Modifiers, oldCfg.SetKeys = r.Config.Preset, r.Config.Modifiers, r.Config.SetKeys
+		} else if len(changes) > 0 || oldCfg.World != r.Config.World {
+			if err := clearLiveRules(paths); err != nil {
+				return nil, domain.Wrap(domain.CodeInternal, "clear previously applied world rules", err)
+			}
+		}
+		if (running || st.State == supervisor.StateStarting) && !reflect.DeepEqual(oldCfg, r.Config) {
 			r.PendingRestart = true
 		}
 	}

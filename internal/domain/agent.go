@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -54,8 +55,11 @@ const JobAgentInstall JobType = "agent_install"
 // ModSourceBundled marks a mod shipped with the manager itself (the agent).
 const ModSourceBundled ModSource = "bundled"
 
-// AgentCommands are the verbs the plugin accepts.
-var AgentCommands = []string{"save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop"}
+// OperatorAgentCommands are the only commands also allowed in schedules.
+var OperatorAgentCommands = []string{"save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop"}
+
+// AgentCommands also includes administrator actions tied to a live game session.
+var AgentCommands = slices.Concat(OperatorAgentCommands, []string{"dalinha", "dalinha_abort"})
 
 type Vec3 struct {
 	X float64 `json:"x"`
@@ -67,12 +71,13 @@ type Vec3 struct {
 // omitted for players who hide their map position unless the caller may see
 // everything (operator and above).
 type AgentPlayer struct {
-	UID         int64  `json:"uid"`
-	Name        string `json:"name"`
-	Host        string `json:"host"`
-	CharacterID string `json:"character_id,omitempty"`
-	Visible     bool   `json:"visible"`
-	Position    *Vec3  `json:"position,omitempty"`
+	UID          int64  `json:"uid"`
+	Name         string `json:"name"`
+	Host         string `json:"host"`
+	CharacterID  string `json:"character_id,omitempty"`
+	DalinhaToken string `json:"dalinha_token,omitempty"`
+	Visible      bool   `json:"visible"`
+	Position     *Vec3  `json:"position,omitempty"`
 }
 
 type AgentWorld struct {
@@ -96,15 +101,24 @@ type AgentWorldEvent struct {
 	Position         Vec3    `json:"position"`
 }
 
+// DalinhaStatus is included only in administrators' direct status responses.
+type DalinhaStatus struct {
+	Phase      string `json:"phase"`
+	RunID      string `json:"run_id,omitempty"`
+	TargetName string `json:"target_name,omitempty"`
+	Detail     string `json:"detail,omitempty"`
+}
+
 // AgentStatus is GET /v1/status as reported by the plugin.
 type AgentStatus struct {
-	AgentVersion  string     `json:"agent_version"`
-	GameVersion   string     `json:"game_version,omitempty"`
-	UptimeSeconds float64    `json:"uptime_seconds"`
-	Ready         bool       `json:"ready"`
-	CapturedAt    time.Time  `json:"captured_at"`
-	World         AgentWorld `json:"world"`
-	GlobalKeys    []string   `json:"global_keys"`
+	AgentVersion  string         `json:"agent_version"`
+	GameVersion   string         `json:"game_version,omitempty"`
+	UptimeSeconds float64        `json:"uptime_seconds"`
+	Ready         bool           `json:"ready"`
+	CapturedAt    time.Time      `json:"captured_at"`
+	World         AgentWorld     `json:"world"`
+	Dalinha       *DalinhaStatus `json:"dalinha,omitempty"`
+	GlobalKeys    []string       `json:"global_keys"`
 	// Modifiers are the world's difficulty modifiers (e.g. preset, playerdamage),
 	// kept separate from GlobalKeys which now carries plain progression keys only.
 	Modifiers map[string]string `json:"modifiers,omitempty"`
@@ -145,7 +159,7 @@ type AgentEvent struct {
 
 type AgentCommandRequest struct {
 	Command string `json:"command"`
-	Target  string `json:"target,omitempty"`  // kick/ban/unban: player name or platform id
+	Target  string `json:"target,omitempty"`  // player name/platform id, or Dalinha session token/run id
 	Message string `json:"message,omitempty"` // broadcast/say: the text
 	Style   string `json:"style,omitempty"`   // broadcast: center|topleft
 	// time (exactly one of):
@@ -173,13 +187,22 @@ const maxAgentMessageLen = 200
 // agentKeyPattern mirrors the plugin's global-key rule (Commands.cs).
 var agentKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 
-// ValidateAgentCommand checks the 1.11 verbs' arguments before they reach the
+var dalinhaIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// ValidateAgentCommand checks the verbs' arguments before they reach the
 // agent, so a bad request is a 422 with field detail rather than an OK=false
 // round-trip. The command membership (req.Command against AgentCommands) is
 // checked by the caller.
 func ValidateAgentCommand(req AgentCommandRequest) []FieldError {
 	var fields []FieldError
 	switch req.Command {
+	case "dalinha", "dalinha_abort":
+		if !dalinhaIDPattern.MatchString(req.Target) || req.Target == "00000000000000000000000000000000" {
+			fields = append(fields, FieldError{Field: "target", Message: "expected a nonzero session token or run id of 32 lowercase hex digits"})
+		}
+		if req != (AgentCommandRequest{Command: req.Command, Target: req.Target}) {
+			fields = append(fields, FieldError{Field: "command", Message: "only command and target are allowed for Dalinha"})
+		}
 	case "kick", "ban", "unban":
 		if req.Target == "" || len(req.Target) > 64 {
 			fields = append(fields, FieldError{Field: "target", Message: "player name or platform id, 1-64 characters"})

@@ -86,6 +86,7 @@ namespace ValheimUI.Agent
         private string _cacheDir = "";
 
         private HttpApi _api;
+        internal readonly DalinhaServer Dalinha = new DalinhaServer();
         private readonly ConcurrentQueue<PendingCommand> _commands = new ConcurrentQueue<PendingCommand>();
         private volatile string _statusJson = "{\"ready\":false}";
         private float _lastCapture;
@@ -175,6 +176,7 @@ namespace ValheimUI.Agent
 
         private void OnDestroy()
         {
+            Dalinha.Dispose();
             Instance = null;
             _explored.MaybeSave(true);
             _discoveries.MaybeSave(true);
@@ -186,12 +188,15 @@ namespace ValheimUI.Agent
             if (_api == null) return;
 
             var now = Time.realtimeSinceStartup;
+            Dalinha.Animate(now);
             if ((now - _lastCapture) * 1000f >= Math.Max(100, _intervalMs.Value))
             {
                 _lastCapture = now;
                 try
                 {
                     var snap = GameState.Capture();
+                    try { Dalinha.Refresh(snap, now); }
+                    catch (Exception e) { Logger.LogWarning("Dalinha unavailable: " + e.Message); }
                     _latestSnapshot = snap;
                     if (snap.Ready && _gameVersion.Length == 0) _gameVersion = GameState.GameVersion();
                     if (snap.Ready && _worldReadyAt < 0f)
@@ -455,6 +460,7 @@ namespace ValheimUI.Agent
             w.EndObject();
             PushEvent("player.death", w.ToString());
             if (objectID != ZDOID.None) _recordedDeaths.Add(objectID);
+            Dalinha.OnDeath(snap.WorldUID, objectID, playerID);
         }
 
         private string EventsSince(long since)

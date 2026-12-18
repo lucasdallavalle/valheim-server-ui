@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ValheimUI.Agent/DalinhaAttacks.cs;../ValheimUI.Agent/DalinhaCurse.cs;../DalinhaProtocol.cs;../ValheimUI.Agent/DalinhaServer.cs;../ValheimUI.Agent/Json.cs;../ValheimUI.Agent/DalinhaReturn.cs" />
+  </ItemGroup>
+</Project>

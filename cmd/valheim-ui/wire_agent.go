@@ -36,6 +36,7 @@ func wireAgent(ctx context.Context, deps *api.Deps, inst *instance.Service) (age
 	svc.SetSurvivalStore(db.NewSurvivalRepo(deps.DB))
 	inst.RegisterEnricher(svc)
 	inst.RegisterPreStart(svc.PreStart)
+	inst.RegisterWorldRulesApplier(svc.ApplyWorldRules)
 	deps.Agent = svc
 	deps.Survival = svc
 	go svc.Run(ctx)

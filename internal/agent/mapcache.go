@@ -196,6 +196,7 @@ func (s *Service) Map(ctx context.Context, id string, includeHidden bool) (*doma
 			out.World = &w
 			out.AgentVersion = x.status.AgentVersion
 			for _, p := range x.status.Players {
+				p.DalinhaToken = ""
 				if !p.Visible && !includeHidden {
 					p.Position = nil
 				}

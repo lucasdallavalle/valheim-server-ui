@@ -36,6 +36,12 @@ func createTree(paths domain.InstancePaths) error {
 
 // renderLaunch writes launch.json atomically (0600), see ARCHITECTURE.md §7.
 func renderLaunch(paths domain.InstancePaths, id string, cfg domain.InstanceConfig) error {
+	// Rules already persisted by the game must not be reapplied over later in-game edits.
+	if b, err := os.ReadFile(rulesFile(paths)); err == nil && string(b) == savedWorldRules(cfg) {
+		cfg.Modifiers = domain.Modifiers{}
+		cfg.Preset = ""
+		cfg.SetKeys = nil
+	}
 	launch := domain.Launch{
 		Version:    domain.LaunchVersion,
 		InstanceID: id,

@@ -1230,7 +1230,8 @@ paths:
     parameters: [{ $ref: '#/components/parameters/instanceId' }]
     post:
       tags: [agent]
-      summary: Run an admin command through the agent (save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop)
+      summary: Run a command through the agent
+      description: Only administrators may send dalinha or dalinha_abort. The server agent runs the event without a client plugin. Neither command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
       x-role: operator
       requestBody:
         required: true
@@ -1242,7 +1243,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AgentCommandResult' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { description: 'Agent not installed or instance not running', $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /instances/{instanceId}/agent/catalog:
     parameters: [{ $ref: '#/components/parameters/instanceId' }]
     get:
@@ -2737,6 +2740,7 @@ components:
         name: { type: string }
         host: { type: string, description: Platform id (Steam id or PlayFab id) }
         character_id: { type: string }
+        dalinha_token: { type: string, pattern: '^[0-9a-f]{32}$', description: Opaque token issued by the server for this live character session. Only returned to administrators by GET /agent. }
         visible: { type: boolean, description: The player shares their position on the map }
         position: { $ref: '#/components/schemas/Vec3' }
 
@@ -2764,6 +2768,16 @@ components:
         remaining_seconds: { type: number }
         position: { $ref: '#/components/schemas/Vec3' }
 
+    DalinhaStatus:
+      type: object
+      description: Current or most recent run. Recovery blocks new events until the pending return is resolved. Only returned to administrators by GET /agent.
+      required: [phase]
+      properties:
+        phase: { type: string, enum: [idle, preparing, travelling, ritual, returning, completed, aborted, failed, recovery] }
+        run_id: { type: string, pattern: '^[0-9a-f]{32}$' }
+        target_name: { type: string }
+        detail: { type: string }
+
     AgentStatus:
       type: object
       required: [agent_version, uptime_seconds, ready, captured_at, world, global_keys, players, pings]
@@ -2774,6 +2788,7 @@ components:
         ready: { type: boolean, description: The world is loaded and the server accepts players }
         captured_at: { type: string, format: date-time }
         world: { $ref: '#/components/schemas/AgentWorld' }
+        dalinha: { $ref: '#/components/schemas/DalinhaStatus' }
         global_keys: { type: array, items: { type: string }, description: Progression keys (boss defeats etc.); world modifiers are split out into modifiers (1.11+) }
         modifiers: { type: object, additionalProperties: { type: string }, description: World difficulty modifiers (preset, combat, ...) as name to value (1.11+) }
         players: { type: array, items: { $ref: '#/components/schemas/AgentPlayer' } }
@@ -2807,8 +2822,8 @@ components:
       type: object
       required: [command]
       properties:
-        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop] }
-        target: { type: string, description: Player name or platform id (kick, ban, unban) }
+        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop, dalinha, dalinha_abort] }
+        target: { type: string, description: 'Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits.' }
         message: { type: string, maxLength: 200, description: Text shown to every player (broadcast, say) }
         style: { type: string, enum: [center, topleft], description: Where the broadcast appears on screen }
         skip: { type: string, enum: [morning], description: 'time: skip to the next morning (the game''s own sleep skip)' }

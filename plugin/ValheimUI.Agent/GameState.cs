@@ -16,6 +16,7 @@ namespace ValheimUI.Agent
         public string Name;
         public string Host;
         public string CharacterId;
+        public string DalinhaToken;
         public bool Visible;
         public bool HasPosition;
         public Vector3 Position;
@@ -41,6 +42,7 @@ namespace ValheimUI.Agent
         public List<PlayerSnapshot> Players = new List<PlayerSnapshot>();
         /// <summary>The running random event (raid) as JSON, or null.</summary>
         public string EventJson;
+        public string DalinhaJson;
         public DateTime CapturedAt;
 
         public string ToJson(string agentVersion, string gameVersion, double uptimeSeconds, List<Ping> pings = null)
@@ -51,6 +53,7 @@ namespace ValheimUI.Agent
             w.Prop("game_version", gameVersion);
             w.Prop("uptime_seconds", uptimeSeconds);
             w.Prop("ready", Ready);
+            if (DalinhaJson != null) w.Name("dalinha").Raw(DalinhaJson);
             w.Prop("captured_at", CapturedAt.ToUniversalTime().ToString("o"));
             w.Name("world").BeginObject();
             w.Prop("name", WorldName);
@@ -79,6 +82,7 @@ namespace ValheimUI.Agent
                 w.Prop("name", p.Name ?? "");
                 w.Prop("host", p.Host ?? "");
                 w.Prop("character_id", p.CharacterId ?? "");
+                if (p.DalinhaToken != null) w.Prop("dalinha_token", p.DalinhaToken);
                 w.Prop("visible", p.Visible);
                 if (p.HasPosition)
                 {

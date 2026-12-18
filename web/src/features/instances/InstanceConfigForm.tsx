@@ -241,7 +241,7 @@ export function InstanceConfigForm({ api, formId, readOnly = false, onSubmit }: 
               <Text size="xs" c="dimmed">
                 {presetOverridesRules(api.form.values.config.preset)
                   ? `Rules left on "From preset" use the ${presetLabel(api.form.values.config.preset)} preset's values; pick a value to override just that rule.`
-                  : 'Every rule runs at Normal unless you pick another value.'}
+                  : 'Choose Normal to reset an override. Existing world rules are kept until you change them.'}
               </Text>
               <SimpleGrid cols={{ base: 1, sm: 3 }} className={classes.inputRow}>
                 {MODIFIER_FIELDS.map((f) => (

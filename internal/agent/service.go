@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -298,7 +299,7 @@ func (s *Service) poll(ctx context.Context, id string, port int, paths domain.In
 	var info *domain.AgentInfo
 	if changed || due {
 		x.lastPublished = s.now()
-		info = s.infoLocked(id, paths, x, false)
+		info = s.infoLocked(paths, x, domain.RoleViewer)
 	}
 	s.mu.Unlock()
 	if info != nil {
@@ -409,7 +410,7 @@ func (s *Service) setDisconnected(id, reason string) {
 	x.lastFingerprint = ""
 	var info *domain.AgentInfo
 	if was {
-		info = s.infoLocked(id, s.inst.Paths(id), x, false)
+		info = s.infoLocked(s.inst.Paths(id), x, domain.RoleViewer)
 	}
 	s.mu.Unlock()
 	if info != nil {
@@ -459,9 +460,8 @@ func fingerprint(st *domain.AgentStatus) string {
 	return string(b)
 }
 
-// Info reports the agent's state for id. includeHidden keeps positions of
-// players who hide their map position (operator and above).
-func (s *Service) Info(ctx context.Context, id string, includeHidden bool) (*domain.AgentInfo, error) {
+// Info reports the agent's state for id, filtered for the caller's role.
+func (s *Service) Info(ctx context.Context, id string, role domain.Role) (*domain.AgentInfo, error) {
 	in, err := s.inst.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -473,12 +473,12 @@ func (s *Service) Info(ctx context.Context, id string, includeHidden bool) (*dom
 	if x == nil {
 		x = &state{}
 	}
-	info := s.infoLocked(id, paths, x, includeHidden)
+	info := s.infoLocked(paths, x, role)
 	info.Enabled = in.Config.BepInExEnabled
 	return info, nil
 }
 
-func (s *Service) infoLocked(_ string, paths domain.InstancePaths, x *state, includeHidden bool) *domain.AgentInfo {
+func (s *Service) infoLocked(paths domain.InstancePaths, x *state, role domain.Role) *domain.AgentInfo {
 	info := &domain.AgentInfo{
 		Installed: Installed(paths),
 		Connected: x.connected,
@@ -502,9 +502,16 @@ func (s *Service) infoLocked(_ string, paths domain.InstancePaths, x *state, inc
 	if x.status != nil {
 		st := *x.status
 		normalizeStatus(&st)
+		admin := role.AtLeast(domain.RoleAdmin)
+		if !admin {
+			st.Dalinha = nil
+		}
 		st.Players = make([]domain.AgentPlayer, 0, len(x.status.Players))
 		for _, p := range x.status.Players {
-			if !p.Visible && !includeHidden {
+			if !admin {
+				p.DalinhaToken = ""
+			}
+			if !p.Visible && !role.AtLeast(domain.RoleOperator) {
 				p.Position = nil
 			}
 			st.Players = append(st.Players, p)
@@ -531,14 +538,7 @@ func installedVersion(paths domain.InstancePaths) string {
 
 // Command forwards an admin command to id's agent.
 func (s *Service) Command(ctx context.Context, id string, req domain.AgentCommandRequest) (*domain.AgentCommandResult, error) {
-	known := false
-	for _, c := range domain.AgentCommands {
-		if c == req.Command {
-			known = true
-			break
-		}
-	}
-	if !known {
+	if !slices.Contains(domain.AgentCommands, req.Command) {
 		return nil, domain.Ef(domain.CodeValidationFailed, "unknown agent command %q", req.Command)
 	}
 	c, err := s.liveClient(ctx, id)
