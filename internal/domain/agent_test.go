@@ -45,3 +45,26 @@ func TestValidateAgentCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestEncounterCommands(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef"
+	for _, id := range encounterIDs {
+		if len(ValidateAgentCommand(AgentCommandRequest{Command: "encounter", Target: token, Message: id})) != 0 {
+			t.Fatal(id)
+		}
+	}
+	for _, req := range []AgentCommandRequest{
+		{Command: "encounter", Target: token, Message: "save"},
+		{Command: "encounter", Message: "fish"},
+		{Command: "encounter_config", Target: token, Message: "16383,1,5,1,100,60,40,30"},
+		{Command: "encounter_config", Message: "16384,1,5,1,100,60,40,30"},
+		{Command: "encounter_config", Message: "16383,1,5,1,100,81,40,30"},
+	} {
+		if len(ValidateAgentCommand(req)) == 0 {
+			t.Fatal(req)
+		}
+	}
+	if len(ValidateAgentCommand(AgentCommandRequest{Command: "encounter_config", Message: "16383,1,5,1,100,60,40,30"})) != 0 {
+		t.Fatal("defaults")
+	}
+}

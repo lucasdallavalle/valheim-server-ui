@@ -263,7 +263,7 @@ func TestDalinhaVisibilityAndDispatch(t *testing.T) {
 	}
 	srv := fakeAgent(t, cfg.Token, `{"ready":true,
 		"players":[{"name":"Freya","dalinha_token":"`+token+`"}],
-		"dalinha":{"phase":"ritual","run_id":"`+token+`","target_name":"Freya","detail":"private"}}`)
+		"dalinha":{"phase":"ritual","run_id":"`+token+`","target_name":"Freya","detail":"private","participants":[{"id":"1234","name":"Sigurd","status":"cursed","online":false,"updated":123}]}}`)
 	fi := &fakeInstances{paths: paths, inst: domain.Instance{
 		ID: "main", Config: domain.InstanceConfig{Port: 2456, BepInExEnabled: true},
 		Status: domain.InstanceStatus{InstanceID: "main", State: domain.StateRunning},
@@ -280,7 +280,7 @@ func TestDalinhaVisibilityAndDispatch(t *testing.T) {
 	assertPublic := func(v any) {
 		t.Helper()
 		raw, err := json.Marshal(v)
-		if err != nil || strings.Contains(string(raw), token) || strings.Contains(string(raw), "dalinha") || strings.Contains(string(raw), "private") {
+		if err != nil || strings.Contains(string(raw), token) || strings.Contains(string(raw), "dalinha") || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "Sigurd") {
 			t.Fatalf("unexpected public payload: %s (%v)", raw, err)
 		}
 	}
@@ -298,7 +298,7 @@ func TestDalinhaVisibilityAndDispatch(t *testing.T) {
 		assertPublic(m)
 	}
 	admin, err := s.Info(ctx, "main", domain.RoleAdmin)
-	if err != nil || admin.Status == nil || admin.Status.Dalinha == nil || len(admin.Status.Players) != 1 {
+	if err != nil || admin.Status == nil || admin.Status.Dalinha == nil || len(admin.Status.Dalinha.Participants) != 1 || admin.Status.Dalinha.Participants[0].Name != "Sigurd" || len(admin.Status.Players) != 1 {
 		t.Fatalf("admin status lost on redaction: %+v %v", admin, err)
 	}
 	run := admin.Status.Dalinha

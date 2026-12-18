@@ -97,6 +97,10 @@ func TestDalinhaCommands(t *testing.T) {
 		status          int
 	}{
 		{domain.RoleViewer, "dalinha", token, http.StatusForbidden},
+		{domain.RoleOperator, "encounter", token, http.StatusForbidden},
+		{domain.RoleOperator, "encounter_config", "", http.StatusForbidden},
+		{domain.RoleAdmin, "encounter", token, http.StatusOK},
+		{domain.RoleAdmin, "encounter_config", "", http.StatusOK},
 		{domain.RoleOperator, "dalinha", token, http.StatusForbidden},
 		{domain.RoleOperator, "dalinha_abort", token, http.StatusForbidden},
 		{domain.RoleAdmin, "dalinha", "Bjorn", http.StatusUnprocessableEntity},
@@ -117,6 +121,12 @@ func TestDalinhaCommands(t *testing.T) {
 				t.Fatalf("status request: %d, role %q", status.Code, svc.infoRole)
 			}
 			input := domain.AgentCommandRequest{Command: tc.command, Target: tc.target}
+			if tc.command == "encounter" {
+				input.Message = "trial"
+			}
+			if tc.command == "encounter_config" {
+				input.Message = "16383,1,5,1,100,60,40,30"
+			}
 			body, _ := json.Marshal(input)
 			req := httptest.NewRequest(http.MethodPost, path+"/commands", strings.NewReader(string(body)))
 			req.Header.Set(CSRFHeader, CSRFHeaderValue)

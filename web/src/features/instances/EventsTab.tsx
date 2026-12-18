@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Select, Skeleton, Stack, Text } from '@mantine/core'
+import { Alert, Button, Group, Select, Skeleton, Stack, Table, Text } from '@mantine/core'
 import {
   IconArrowBackUp, IconCloudStorm, IconFlame, IconHeart, IconMapPin,
   IconPlayerPlay, IconPlayerStop, IconPlugConnected, IconUser, IconUsers,
@@ -9,6 +9,8 @@ import { useAuth } from '../../auth/useAuth'
 import { EmptyState, LoadError, SectionCard, StatusPill } from '../../ui'
 import { useAgentCommand, useDalinhaAgent } from '../agent/useAgent'
 import { ForbiddenPage } from '../system'
+import { EncounterSettings } from './EncounterSettings'
+import { encounters, parseSettings } from './encounters'
 import classes from './EventsTab.module.css'
 
 type Phase = Schemas['DalinhaStatus']['phase']
@@ -28,8 +30,8 @@ const scenes = [
   { phase: 'preparing', icon: IconCloudStorm, name: 'Convocação', description: 'A neblina fecha e a tempestade começa.' },
   { phase: 'travelling', icon: IconMapPin, name: 'Chegada às pedras', description: 'Dois círculos recebem o jogador. A 3 m, 20 galinhas correm em sentido horário. A 6 m, 12 vikings carecas de bigode grosso dançam em sentido anti-horário com as velinhas da Hildir.' },
   { phase: 'ritual', icon: IconFlame, name: 'O anúncio', description: 'As galinhas pegam fogo uma a uma. Os vikings se ajoelham e o chão treme junto com a mensagem que anuncia Dalinha.' },
-  { phase: 'ritual', icon: IconHeart, name: 'A escolha', description: 'Quando Dalinha se aproxima, o jogador tem 20 s para interagir e fazer carinho. “Dalinha perdoa você.” A dança recomeça com fogos. Atacar enquanto Dalinha estiver em cena, mesmo sem acertar, ou deixar o tempo acabar provoca a maldição. Um raio pode deixar o jogador com 1 HP. Os bigodudos fazem sinal de não. O ritual termina sem fogos.' },
-  { phase: 'returning', icon: IconArrowBackUp, name: 'Retorno', description: 'Se sobreviver, o jogador volta ao ponto de partida. Com perdão, lê “Ninguém vai acreditar em você.” Com maldição, lê “Odin se envergonha de você, Dalinha jamais esquecerá”. Na próxima morte, aparece “Dalinha recebe sua vingança”.' },
+  { phase: 'ritual', icon: IconHeart, name: 'A escolha', description: 'Quando Dalinha se aproxima, o jogador tem 20 s para interagir e fazer carinho. “Dalinha perdoa você.” O carinho revoga uma maldição anterior. A dança recomeça com fogos. Atacar enquanto Dalinha estiver em cena, mesmo sem acertar, ou deixar o tempo acabar provoca a maldição. Um raio pode deixar o jogador com 1 HP. Os bigodudos fazem sinal de não. O ritual termina sem fogos.' },
+  { phase: 'returning', icon: IconArrowBackUp, name: 'Retorno', description: 'Se sobreviver, o jogador volta ao ponto de partida. Com perdão, lê “Ninguém vai acreditar em você.” Com maldição, lê “Odin se envergonha de você, Dalinha jamais esquecerá”. Se a maldição continuar ativa, na próxima morte aparece “Dalinha recebe sua vingança”.' },
 ]
 
 const validToken = (value?: string): value is string => !!value && /^(?!0{32}$)[a-f0-9]{32}$/.test(value)
@@ -53,6 +55,7 @@ export function EventsTab({ id }: { id: string }) {
   const admin = hasRole('admin')
   const agent = useDalinhaAgent(admin ? id : '')
   const command = useAgentCommand(id)
+  const [choice, setChoice] = useState('dalinha')
   const [token, setToken] = useState<string | null>(null)
 
   if (!admin) return <ForbiddenPage required="admin" />
@@ -79,6 +82,21 @@ export function EventsTab({ id }: { id: string }) {
   const { phase, run_id: runId, target_name: target, detail } = event
   const active = scenes.some((scene) => scene.phase === phase)
   const recovering = phase === 'recovery'
+  const settings = parseSettings(event.settings)
+  const badSettings = event.settings !== undefined && !settings
+  const mask = settings?.[0] ?? (badSettings ? 0 : 1)
+  const locked = active || recovering
+  const chosen = locked ? event.event || 'dalinha' : settings ? choice : 'dalinha'
+  const index = encounters.findIndex(([key]) => key === chosen)
+  const enabled = index >= 0 && !!(mask & (1 << index))
+  const dalinha = chosen === 'dalinha'
+  const title = encounters[index]?.[1] ?? 'Evento em andamento'
+  const recent = encounters.find(([key]) => key === event.event)?.[1]
+  const statusText = event.event && event.event !== 'dalinha'
+    ? ({ ...phases, preparing: 'Preparando evento', ritual: 'Evento em curso', completed: 'Evento concluído',
+        aborted: 'Evento cancelado', failed: 'Falha no evento' })[phase]
+    : phases[phase]
+  const saving = command.isPending && command.variables?.command === 'encounter_config'
   const options = playerOptions(status.players)
   const available = options.filter((option) => !option.disabled)
   const selected = available.some((option) => option.value === token)
@@ -89,15 +107,34 @@ export function EventsTab({ id }: { id: string }) {
 
   return (
     <SectionCard
-      title="A Ascensão de Dalinha"
-      description="Evento de cerca de 2 minutos, executado no servidor. Os jogadores não precisam instalar nada."
-      actions={<span role="status"><StatusPill color={tone} pulse={active}>{phases[phase]}</StatusPill></span>}
+      title={title}
+      description={dalinha ? 'Evento de cerca de 2 minutos, executado no servidor. Os jogadores não precisam instalar nada.'
+        : 'Evento executado no servidor. Os jogadores não precisam instalar nada.'}
+      actions={
+        <Group gap="sm">
+          <span role="status"><StatusPill color={tone} pulse={active}>{statusText}</StatusPill></span>
+          {settings && !locked && <EncounterSettings settings={settings} saving={command.isPending}
+            onSave={(message, close) => command.mutate({ command: 'encounter_config', message }, {
+              onSuccess: (res) => { if (res.ok) close() },
+            })} />}
+        </Group>
+      }
     >
       <div className={classes.layout}>
         <Stack gap="md" miw={0}>
+          {badSettings && <Alert color="blood">Configuração de eventos inválida. Verifique a versão do agente antes de iniciar.</Alert>}
+          {settings && !locked && (
+            <Select label="Evento" value={chosen} allowDeselect={false} disabled={command.isPending}
+              data={encounters.map(([value, label], i) => ({
+                value, label: mask & (1 << i) ? label : label + ' · desativado',
+              }))}
+              onChange={(value) => { if (value) setChoice(value) }}
+            />
+          )}
+          {settings && !enabled && !locked && <Text size="sm" c="dimmed">Ative este evento em Configurar eventos para iniciá-lo.</Text>}
           {phase !== 'idle' && (
-            <Alert color={tone} title={target || phases[phase]}>
-              {detail || phases[phase]}
+            <Alert color={tone} title={[recent, target].filter(Boolean).join(' · ') || statusText}>
+              {detail || statusText}
             </Alert>
           )}
           {recovering && (
@@ -111,7 +148,7 @@ export function EventsTab({ id }: { id: string }) {
               loading={command.isPending}
               onClick={() => command.mutate({ command: 'dalinha_abort', target: runId })}
             >
-              {recovering ? 'Tentar retorno seguro' : phase === 'returning' ? 'Retornando ao ponto de partida' : 'Abortar julgamento'}
+              {recovering ? 'Tentar retorno seguro' : phase === 'returning' ? 'Retornando ao ponto de partida' : dalinha ? 'Abortar julgamento' : 'Abortar evento'}
             </Button>
           ) : status.players.length === 0 ? (
             <EmptyState compact icon={<IconUsers size={18} />} title="Nenhum jogador conectado" />
@@ -129,29 +166,31 @@ export function EventsTab({ id }: { id: string }) {
                   ? 'Aguarde o servidor confirmar a sessão dos personagens indisponíveis.'
                   : undefined}
               />
-              {selected && (
+              {selected && dalinha && (
                 <Text size="sm" aria-live="polite">“{selected.name}, seu julgamento chegou.”</Text>
               )}
               <Button
-                disabled={!selected}
-                loading={command.isPending}
+                disabled={!selected || !enabled || saving}
+                loading={command.isPending && !saving}
                 leftSection={<IconPlayerPlay size={16} />}
                 onClick={() => {
-                  if (!selected?.dalinha_token) return
-                  command.mutate({ command: 'dalinha', target: selected.dalinha_token }, {
+                  if (!selected?.dalinha_token || !enabled) return
+                  command.mutate(dalinha
+                    ? { command: 'dalinha', target: selected.dalinha_token }
+                    : { command: 'encounter', target: selected.dalinha_token, message: chosen }, {
                     onSuccess: (res) => { if (res.ok) setToken(null) },
                   })
                 }}
               >
-                Iniciar julgamento
+                {dalinha ? 'Iniciar julgamento' : 'Iniciar evento'}
               </Button>
             </>
           )}
-          <Text size="sm" c="dimmed">
+          {dalinha && <Text size="sm" c="dimmed">
             O julgamento aguarda o fim do combate. Perigo em até 25 m reinicia a contagem. Andar por 10 s seguidos após o aviso pode provocar um raio para ficar com 1 HP. Perigo próximo pode impedir o raio. Dano simultâneo pode matar o personagem. O teleporte ocorre aos 31 s da preparação, mesmo em movimento. Outros jogadores próximos podem ver os efeitos.
-          </Text>
+          </Text>}
         </Stack>
-        <ol className={classes.scenes} aria-label="Roteiro">
+        {dalinha ? <ol className={classes.scenes} aria-label="Roteiro">
           {scenes.map(({ phase: step, icon: Icon, name: title, description }) => (
             <li key={title} data-live={step === phase || undefined}>
               <Icon size={18} stroke={1.7} aria-hidden />
@@ -161,8 +200,77 @@ export function EventsTab({ id }: { id: string }) {
               </div>
             </li>
           ))}
-        </ol>
+        </ol> : (
+          <Stack gap="sm" className={classes.scenes}>
+            <Group gap="xs">
+              <IconPlayerPlay size={18} aria-hidden />
+              <Text fw={600} size="sm">{locked ? 'Em andamento' : 'Início manual'}</Text>
+            </Group>
+            <Text size="sm">{encounters[index]?.[2]}</Text>
+            {!locked && (
+              <Text size="sm" c="dimmed">
+                O início manual ignora o sorteio, o bioma e as condições de ativação automática. A proteção contra combate continua valendo.
+              </Text>
+            )}
+          </Stack>
+        )}
       </div>
+      {dalinha && <DalinhaRoster rows={event.participants} />}
     </SectionCard>
+  )
+}
+
+const verdicts = {
+  cursed: ['Amaldiçoado', 'blood'],
+  forgiven: ['Perdoado', 'moss'],
+  avenged: ['Vingança cumprida', 'spirit'],
+  unresolved: ['Sem veredito', 'gray'],
+} as const
+
+const recordedAt = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+
+function DalinhaRoster({ rows }: { rows: Schemas['DalinhaStatus']['participants'] }) {
+  const names = new Map<string, number>()
+  for (const row of rows ?? []) names.set(row.name, (names.get(row.name) ?? 0) + 1)
+  return (
+    <Stack gap="xs" mt="lg" pt="md" style={{ borderTop: '1px solid var(--vh-border)' }}>
+      <Group gap="xs">
+        <IconUsers size={17} aria-hidden />
+        <Text fw={600} size="sm">Participantes da Ascensão</Text>
+        {!!rows?.length && <Text size="xs" c="dimmed">{rows.length}</Text>}
+      </Group>
+      {!rows ? (
+        <Text size="sm" c="dimmed">Atualize o agente do servidor para ver os vereditos.</Text>
+      ) : !rows.length ? (
+        <Text size="sm" c="dimmed">Nenhum participante registrado neste mundo.</Text>
+      ) : (
+        <Table.ScrollContainer minWidth={590} maxHeight={320}>
+          <Table aria-label="Participantes da Ascensão" stickyHeader highlightOnHover verticalSpacing="xs">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Personagem</Table.Th>
+                <Table.Th>Conexão</Table.Th>
+                <Table.Th>Estado atual</Table.Th>
+                <Table.Th>Atualizado em</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((row) => {
+                const [label, tone] = verdicts[row.status] ?? verdicts.unresolved
+                return (
+                  <Table.Tr key={row.id}>
+                    <Table.Td>{row.name}{(names.get(row.name) ?? 0) > 1 &&
+                      <Text span c="dimmed" size="xs"> · {row.id.slice(0, 6)}</Text>}</Table.Td>
+                    <Table.Td><Text size="sm" c={row.online ? undefined : 'dimmed'}>{row.online ? 'Online' : 'Offline'}</Text></Table.Td>
+                    <Table.Td><StatusPill color={tone}>{label}</StatusPill></Table.Td>
+                    <Table.Td>{recordedAt.format(row.updated * 1000)}</Table.Td>
+                  </Table.Tr>
+                )
+              })}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+    </Stack>
   )
 }

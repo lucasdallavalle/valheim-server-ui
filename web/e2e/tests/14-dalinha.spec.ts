@@ -42,8 +42,14 @@ async function mockManager(page: Page, role: Role = 'admin') {
       const command = request.request().postDataJSON()
       commands.push(command)
       if (state.refuse) return request.fulfill({ json: { ok: false, message: 'Jogador em combate' } })
+      if (command.command === 'encounter_config' && state.event) {
+        state.event.settings = command.message
+        return request.fulfill({ json: { ok: true, message: '' } })
+      }
       state.event = {
-        phase: command.command === 'dalinha' ? 'preparing' : 'aborted',
+        settings: state.event?.settings,
+        event: command.command === 'encounter' ? command.message : undefined,
+        phase: command.command === 'dalinha_abort' ? 'aborted' : 'preparing',
         run_id: run, target_name: 'Lívia',
       }
       return request.fulfill({ json: { ok: true, message: '' } })
@@ -225,3 +231,78 @@ for (const pending_restart of [false, true]) {
     expect(errors).toEqual([])
   })
 }
+test('configure encounters and manually start a storm by session token', async ({page}, info) => {
+  const {state, commands, errors} = await mockManager(page)
+  state.event = { phase: 'idle', settings: '16383,1,5,1,100,60,40,30' }
+  await page.emulateMedia({colorScheme: 'dark'})
+  await page.setViewportSize({width: 1440,height: 900})
+  await page.goto(route)
+  await page.getByRole('button', { name: 'Configurar eventos' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('switch')).toHaveCount(16)
+  for (const name of [/Eventos automáticos/, /Saudade do Fenrir/, /Bônus por equipamentos/]) {
+    await dialog.getByRole('switch', { name }).press('Space')
+  }
+  await dialog.getByRole('textbox', {name:/Multiplicador de carvão/}).fill('7')
+  await dialog.getByRole('textbox', {name:/Multiplicador \(%/}).fill('50')
+  await dialog.getByRole('textbox', {name:'Peixes',exact:true}).fill('80')
+  await dialog.getByRole('textbox', {name:/Intervalo/}).fill('20')
+  await dialog.getByRole('textbox', {name:/Duração/}).fill('14')
+  const save = dialog.getByRole('button',{name:'Salvar configurações'})
+  await expect(save).toBeDisabled()
+  await dialog.getByRole('textbox', {name:/Duração/}).fill('45')
+  await page.screenshot({path:info.outputPath('settings.png')})
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  const config = { command:'encounter_config', message:'16379,0,7,0,50,80,45,20' }
+  expect(commands).toEqual([config])
+  await page.getByRole('combobox', {name:'Jogador'}).click()
+  await page.getByRole('option', {name:'Lívia'}).click()
+  const choice = page.getByRole('combobox', {name:'Evento'})
+  await choice.click()
+  await expect(page.getByRole('option')).toHaveCount(14)
+  await page.getByRole('option',{name:/Fenrir · desativado/}).click()
+  const play = page.getByRole('button',{name:'Iniciar evento'})
+  await expect(play).toBeDisabled()
+  await choice.click()
+  await page.getByRole('option',{name:'Chuva de Peixes'}).click()
+  await page.screenshot({path:info.outputPath('fish.png')})
+  await play.click()
+  await page.getByRole('button',{name:'Abortar evento'}).click()
+  await expect(play).toBeDisabled()
+  expect(commands).toEqual([config, {command:'encounter',target:token,message:'fish'}, abort])
+  expect(errors).toEqual([])
+})
+
+test('invalid settings fail closed', async ({page}) => {
+  const {state, commands} = await mockManager(page)
+  state.event = {phase:'idle',settings:'16383,1,1,0,80,9,91,2'}
+  await page.goto(route)
+  await expect(page.getByText(/Configuração de eventos inválida/)).toBeVisible()
+  await page.getByRole('combobox',{name:'Jogador'}).click()
+  await page.getByRole('option',{name:'Lívia'}).click()
+  await expect(page.getByRole('button',{name:'Iniciar julgamento'})).toBeDisabled()
+  expect(commands).toEqual([])
+})
+
+test('admin sees updated verdicts, offline players and duplicate names', async ({page}, info) => {
+  const {state, errors} = await mockManager(page)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({width:1440,height:1120})
+  state.event = {phase:'idle',settings:'16383,1,5,1,100,60,40,30', participants: []}
+  await page.goto(route)
+  await expect(page.getByText('Nenhum participante registrado neste mundo.')).toBeVisible()
+  state.event.participants = [
+    {id:'be1200',name:'Lívia',online:true,status:'cursed',updated:1797603300},
+    {id:'ffe111',name:'Ivar',online:false,status:'avenged',updated:1797602200},
+    {id:'ace222',name:'Ivar',online:true,status:'forgiven',updated:1797601100},
+  ]
+  const roster = page.getByRole('table',{name:'Participantes da Ascensão'})
+  await expect(roster.getByRole('row').filter({hasText:'ffe111'})).toContainText(/Offline.*Vingança cumprida/)
+  await expect(roster.getByText('Amaldiçoado')).toBeVisible()
+  await page.screenshot({path:info.outputPath('roster.png')})
+  state.event.participants[0].status='forgiven'
+  await expect(roster.getByText('Perdoado')).toHaveCount(2)
+  await expect(roster.getByText('Amaldiçoado')).toHaveCount(0)
+  expect(errors).toEqual([])
+})

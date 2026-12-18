@@ -48,6 +48,8 @@ const COMMAND_LABELS: Record<NonNullable<AgentCommandRequest['command']>, string
   event: 'Event started',
   eventstop: 'Event stopped',
   dalinha: 'Convocação enviada',
+  encounter: 'Evento solicitado',
+  encounter_config: 'Configurações salvas',
   dalinha_abort: 'Pedido enviado ao servidor',
 }
 
@@ -57,15 +59,15 @@ export function useAgentCommand(id: string) {
   return useMutation({
     mutationFn: (req: AgentCommandRequest) => api.post<AgentCommandResult>(`/instances/${id}/agent/commands`, req),
     onSuccess: (res, req) => {
-      const dalinha = req.command === 'dalinha' || req.command === 'dalinha_abort'
-      if (res.ok) notifySuccess(res.message || COMMAND_LABELS[req.command], dalinha ? 'Dalinha' : undefined)
-      else notifyError(new Error(res.message), dalinha ? 'O servidor recusou o pedido' : 'The server refused the command')
+      const event = req.command.startsWith('dalinha') || req.command.startsWith('encounter')
+      if (res.ok) notifySuccess(res.message || COMMAND_LABELS[req.command], event ? 'Eventos' : undefined)
+      else notifyError(new Error(res.message), event ? 'O servidor recusou o pedido' : 'The server refused the command')
       void qc.invalidateQueries({ queryKey: agentKey(id) })
       if (req.command === 'ban' || req.command === 'unban') {
         void qc.invalidateQueries({ queryKey: ['instances', id, 'lists'] })
       }
     },
-    onError: (err, req) => notifyError(err, req.command.startsWith('dalinha') ? 'Falha ao enviar o pedido' : 'Command failed'),
+    onError: (err, req) => notifyError(err, req.command.startsWith('dalinha') || req.command.startsWith('encounter') ? 'Falha ao enviar o pedido' : 'Command failed'),
   })
 }
 

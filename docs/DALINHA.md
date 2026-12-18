@@ -1,10 +1,55 @@
 # A Ascensão de Dalinha
 
-Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão ab597b3-dalinha-live.11 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A extensão roda integralmente no servidor. Os jogadores não instalam arquivos adicionais para ela. Outros mods do mundo continuam com os próprios requisitos.
+Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão 3ff371b-eventos.13 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A extensão roda integralmente no servidor. Os jogadores não instalam arquivos adicionais para ela. Outros mods do mundo continuam com os próprios requisitos.
+
+## Eventos
+
+Em **Eventos**, escolha o encontro e a sessão do jogador e clique em **Iniciar evento**. Somente administradores veem os controles. **Configurar eventos** permite escolher quais ficam disponíveis, desligar os sorteios e ajustar o Obliterador e a chuva. Desativar um encontro impede novas execuções inclusive manuais. Para interromper uma execução em curso, use o botão de cancelamento. Uma instância executa um encontro por vez.
+
+O modo manual ignora sorteio, bioma, horário, oferenda e histórico do personagem. As proteções de combate continuam ativas. Só o Tribunal e a Ascensão levam o personagem às pedras e tentam devolvê-lo ao ponto registrado. A proteção de recuperação da viagem também vale para o Tribunal. Os outros encontros mantêm o jogador no lugar, livre para andar. Outros jogadores podem ver figuras e clima, e pegar recompensas.
+
+O sorteio começa após 15 minutos de sessão, com 8% de chance a cada cinco minutos. Exige 30 segundos sem perigo num raio de 30 m. A pausa entre encontros sorteados é de 45 minutos por personagem e 24 horas para o mesmo encontro. Os intervalos ficam na memória do servidor. A chuva segue regras próprias. A Ascensão é sempre manual. O arquivo privado `BepInEx/config/valheimui-agent/encounters-<mundo>.csv` guarda as configurações. Inclua-o no backup junto aos registros da Dalinha.
+
+| Encontro | Condição do sorteio e cena |
+| --- | --- |
+| Vingança de Dalinha | Personagem amaldiçoado. As galinhas somem com um trovão sem consumir a maldição. |
+| Saudade do Fenrir | Montanhas. Aproxime-se da fogueira. O Fenring fica inclinado, pois o modelo não oferece animação de sentar. |
+| Tribunal dos Porcos | Doze javalis e um troll com bastão fazem o julgamento nas pedras. |
+| Festa dos Bigodudos | Os dançarinos seguem o jogador. Use /dance em até 30 segundos. |
+| Você está sendo observado | À noite, sem outro jogador a menos de 60 m. Aproxime-se da figura encapuzada. |
+| O Estranho | Após abate atribuído ao jogador. O viajante deixa um Tônico de Ratatosk. |
+| A Multiplicação | Aproxime-se das lebres para vê-las se multiplicar. |
+| A Floresta Está Julgando Você | Após caçar um veado, outros veados aparecem. |
+| A Foca Perdida | Montanhas ou Ashlands. |
+| A Paternidade | Vinte pintinhos seguem o jogador por um minuto. |
+| O Encontro | Um urso e dois bigodudos. |
+| A Inspeção da Prefeitura | Perto de construções de jogadores. Três Dvergr fiscalizam a obra. |
+| Chuva de Peixes | Oferenda confirmada no Obliterador ou disparo manual. |
+
+O agente só atribui um abate quando recebe o estado de morte com um único atacante identificável. O abate habilita o sorteio por seis minutos. Abates compartilhados ou dados incompletos podem impedir esses encontros.
+
+## Participantes da Ascensão
+
+Em **Eventos**, escolha **A Ascensão de Dalinha**. A lista, visível apenas para administradores, mostra uma linha por personagem que chegou às pedras neste mundo, inclusive offline, com o último estado registrado. Personagens de mesmo nome recebem identificadores curtos na lista. A data indica quando o painel registrou o estado, inclusive na recuperação de marcas antigas.
+
+- **Sem veredito** indica que o personagem chegou às pedras e ainda não recebeu uma decisão.
+- **Amaldiçoado** mantém a vingança na próxima morte e a possibilidade de sorteio da Vingança de Dalinha.
+- **Perdoado** remove a maldição e o aviso de vingança pendente quando o servidor aceita o carinho. Uma nova agressão pode renovar a maldição.
+- **Vingança cumprida** indica que uma morte consumiu a maldição.
+
+Uma nova convocação ou um cancelamento sem decisão preserva o último estado. A lista começa com esta versão. As marcas antigas de maldição e os avisos de vingança ainda pendentes são reconhecidos ao conectar o mesmo personagem. Não há como recuperar perdões antigos sem registro. Inclua a pasta privada `BepInEx/config/valheimui-agent/dalinha-players-<mundo>/` no backup junto aos arquivos de maldição.
+
+## Oferendas a Thor
+
+O carvão normal permanece no Obliterador. O agente tenta deixar a diferença ao lado da máquina depois que o inventário resultante confirma a conversão. O padrão multiplica o rendimento comum por cinco. Troféus comuns, raros e de chefes reconhecidos valem 5, 15 e 50. Equipamentos de bronze, ferro, prata, metal negro, Mistlands e Ashlands valem 15, 25, 40, 50, 75 e 100, conforme os materiais reconhecidos na receita. Cada melhoria acrescenta 25% do valor base com arredondamento para baixo. Para voltar ao rendimento original, selecione multiplicador 1 e desative o bônus especial.
+
+Oferendas com carvão, inventários inconsistentes e valores acima de 5.000 ficam sem bônus. Aguarde a conversão perto da máquina sem abri-la imediatamente. Se a sincronização, a presença do jogador ou a autoria da operação não puder ser confirmada, o agente pode pular a recompensa.
+
+A partir de 25, 50, 100 ou 200 carvões de valor total, a chuva tem chance de 10%, 25%, 50% ou 100%, respectivamente, ajustável no painel. Com os automáticos ativos, aguarda uma janela segura por até dois minutos. O intervalo padrão entre chuvas automáticas é de 30 minutos por mundo. O padrão é de 60 peixes em 40 segundos. O aviso aparece aos 8 segundos e a queda começa aos 10. O agente remove os objetos temporários não coletados ao terminar ou cancelar. A escuridão depende dos ambientes disponíveis no bioma, das incursões e do cliente.
 
 ## Regras ao vivo
 
-O painel envia mudanças de regras ao agente no mundo em execução. O agente solicita um salvamento. Outras mudanças ainda podem exigir reinício. O arquivo world-rules-in-save.json registra regras já aplicadas. Preserve o arquivo junto ao mundo correspondente. O pacote Dalinha-Servidor-Linux-amd64-LiveRules-11.zip contém a versão integrada. Evite reinstalar o pacote anterior sem LiveRules.
+O painel envia mudanças de regras ao agente no mundo em execução. O agente solicita um salvamento. Outras mudanças ainda podem exigir reinício. O arquivo world-rules-in-save.json registra regras já aplicadas. Preserve o arquivo junto ao mundo correspondente. O pacote Eventos-Servidor-Linux-amd64-LiveRules-13.zip contém a versão integrada. Evite reinstalar o pacote anterior sem LiveRules.
 
 ## Instalação em uma cópia isolada
 

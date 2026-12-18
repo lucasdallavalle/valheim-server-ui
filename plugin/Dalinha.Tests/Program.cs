@@ -12,7 +12,8 @@ var z = ZDOMan.instance.data[9] = new ZDO { Id = 11 };
 ZDOMan.instance.data[10] = new ZDO { Id = 12 };
 var rpc = ZRoutedRpc.instance;
 var initial = z.Pos;
-var agent = new DalinhaServer();
+var dice = new Dice();
+var agent = new DalinhaServer(dice);
 string detail = null, token = null, phase = null, run = null;
 var checks = 0;
 void Check(bool ok, string reason)
@@ -20,6 +21,7 @@ void Check(bool ok, string reason)
     if (!ok) throw new Exception(reason + " at " + Time.realtimeSinceStartup + " phase=" + phase);
     checks++;
 }
+JsonElement roster = default;
 void Tick(int seconds = 1)
 {
     for (int i = 0; i < seconds * 2; i++)
@@ -27,8 +29,10 @@ void Tick(int seconds = 1)
         Time.realtimeSinceStartup += 0.5f;
         StateSnapshot s = new();
         foreach (var p in net.peers) s.Players.Add(new PlayerSnapshot { Uid=p.m_uid, CharacterId=p.m_characterID.ToString() });
+        agent.AnimateEncounter(Time.realtimeSinceStartup);
         agent.Refresh(s,Time.realtimeSinceStartup);
         using var doc = JsonDocument.Parse(s.DalinhaJson);
+        if (doc.RootElement.TryGetProperty("participants",out var rows)) roster=rows.Clone();
         detail = doc.RootElement.TryGetProperty("detail",out var msg) ? msg.GetString() : null;
         phase = doc.RootElement.GetProperty("phase").GetString();
         run = doc.RootElement.TryGetProperty("run_id",out var id) ? id.GetString() : null;
@@ -125,7 +129,7 @@ net.peers.Remove(peer);
 Tick();
 Check(phase == Recovery && !Abort(),"wrong player recovery");
 agent.Dispose();
-agent = new DalinhaServer();
+agent = new DalinhaServer(dice);
 Tick();
 Check(phase == Recovery, "pending trip across restart");
 net.peers.Add(peer);
@@ -298,9 +302,10 @@ foreach(bool attack in new[]{false,true})
     Check(phase==Completed && z.Pos==initial && detail.Contains("Maldição") && DalinhaStage.Celebrations==celebrations && rpc.Hits.Count==before+1,"curse cleanup and return");
     Check(rpc.Messages[^1]=="Odin se envergonha de você,\nDalinha jamais esquecerá","cursed return");
     Clean();
+    Check(roster[0].GetProperty("status").GetString()=="cursed","curse recorded");
     const string revenge = "Dalinha recebe sua vingança";
     agent.Dispose();
-    agent = new DalinhaServer();
+    agent = new DalinhaServer(dice);
     Tick();
     agent.OnDeath(6, peer.m_characterID, z.Id);
     ZDOMan.instance.data[10].Id = z.Id;
@@ -321,8 +326,62 @@ foreach(bool attack in new[]{false,true})
     Tick(5);
     agent.OnDeath(5, peer.m_characterID, z.Id);
     Tick(4);
+    Check(roster[0].GetProperty("status").GetString()=="avenged","death recorded");
     Check(rpc.Messages.FindAll(m=>m==revenge).Count==1,"one revenge even after reconnect");
 }
+Check(Start(),"recurse before forgiveness");
+Tick(104);
+Tick(18);
+Check(phase==Completed && rpc.Messages[^1].Contains("Odin se envergonha"),"cursed again");
+Check(Start(),"interrupted before new verdict");
+Tick(82);
+Check(Abort(),"abort second summons");
+Tick(20);
+Check(roster[0].GetProperty("status").GetString()=="cursed","cancel leaves previous curse");
+Check(Start(),"second chance");
+Tick(82);
+DalinhaStage.Petter=7;
+Tick(38);
+Check(phase==Completed && rpc.Messages[^1]=="Ninguém vai acreditar em você.","pardon on second visit");
+agent.Dispose();
+agent = new DalinhaServer(dice);
+Tick();
+rpc.Messages.Clear();
+agent.OnDeath(5,peer.m_characterID,z.Id);
+Tick(5);
+Check(!rpc.Messages.Contains("Dalinha recebe sua vingança"),"pardon revokes earlier curse across restart");
+Check(roster.GetArrayLength()==1 && roster[0].GetProperty("status").GetString()=="forgiven","single persistent verdict");
+net.peers.Remove(peer); Tick();
+Check(!roster[0].GetProperty("online").GetBoolean(),"retain offline participants");
+net.peers.Add(peer); Tick();
+Check(roster[0].GetProperty("online").GetBoolean(),"online after reconnect");
+var cfg = EncounterSettings.Parse(EncounterSettings.Defaults);
+Check(cfg.RainChance(24)==0 && cfg.RainChance(25)==1000 && cfg.RainChance(50)==2500 &&
+      cfg.RainChance(100)==5000 && cfg.RainChance(200)==10000, "offering tiers");
+Check(!agent.Configure("16384,1,5,1,100,60,40,30").Ok && !agent.Configure("16383,1,5,1,100,81,40,30").Ok, "invalid config");
+Check(agent.Configure("0,0,1,0,0,1,15,1").Ok && !Start() && !agent.Execute("encounter",token,"party").Ok, "disabled scenes");
+Check(!EncounterSettings.Load(5).Enabled("fish"),"settings persisted");
+Check(agent.Configure(EncounterSettings.Defaults).Ok && !agent.Execute("encounter",token,"unknown").Ok, "restore settings");
+foreach (var id in EncounterSettings.Ids)
+{
+    if (id=="dalinha") continue;
+    moves=rpc.Moves;
+    Check(agent.Execute("encounter",token,id).Ok,"launch "+id);
+    Tick(2);
+    Check(!Start(),"exclusive "+id);
+    Tick(50);
+    Check(phase==Completed && z.Pos==initial && rpc.Moves==moves+(id=="trial"?2:0),"travel "+id);
+    Check(EncounterScene.Live==0 && ThorFish.Live==0,"cleanup "+id);
+    Clean();
+}
+z.Alert=true;
+Check(!agent.Execute("encounter",token,"fish").Ok,"combat blocks rain");
+z.Alert=false;
+Check(agent.Execute("encounter",token,"fish").Ok,"manual rain");
+Tick(3);
+Check(ThorFish.Live==1 && Abort(),"cancel rain");
+Tick();
+Check(ThorFish.Live==0 && phase==Aborted,"cancel cleanup");
 int priorHits=rpc.Hits.Count;
 Check(Start(),"abort pending choice");
 Tick(85);
@@ -351,5 +410,43 @@ Tick(10);
 Check(rpc.Messages[^1]=="Dalinha recebe sua vingança","immediate death");
 Check(phase==Failed && rpc.Moves==beforeDeath && rpc.Hits.Count==priorHits+1,"no death teleport or repeated damage");
 Clean();
+agent.Dispose();
+z.Dead=false;
+net.peers.Remove(other);
+agent = new DalinhaServer(dice);
+Tick();
+dice.Roll=0;
+z.Alert=true;
+ThorOffering.Offer=200;
+Tick(3);
+z.Alert=false;
+Tick(28);
+Check(ThorFish.Live==0,"wait after combat before rain");
+Tick(4);
+Check(ThorFish.Live==1,"guaranteed storm from large offering");
+Tick(45);
+ThorOffering.Offer=200;
+Tick(5);
+Check(ThorFish.Live==0,"rain cooldown");
+Check(agent.Configure("1,1,5,1,100,60,40,30").Ok,"manual only");
+Tick(920);
+Check(phase==Completed,"never draw Dalinha");
+Check(agent.Configure("16,1,5,1,100,60,40,30").Ok,"party only");
+Tick(190); // 1195 seconds since joining, before the second roll.
+Check(phase==Completed,"no early draw");
+Tick(7);
+Check(EncounterScene.Live==1,"automatic party");
+z.Alert=true;
+Tick();
+Check(phase==Aborted && EncounterScene.Live==0,"combat removes actors");
+agent.Dispose();
+var legacyKey = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    System.Text.Encoding.UTF8.GetBytes(5L.ToString("x16")+12L.ToString("x16")+other.GetHostName())));
+System.IO.File.WriteAllText(System.IO.Path.Combine(BepInEx.Paths.ConfigPath,"valheimui-agent","dalinha-"+legacyKey+".curse"),new string('d',32));
+net.peers.Add(other);
+agent=new DalinhaServer(dice);
+Tick();
+Check(roster.GetArrayLength()==2 && roster[0].GetProperty("id").GetString()!=roster[1].GetProperty("id").GetString(),"legacy import and duplicate names");
+Check(roster.GetRawText().Contains("cursed") && !roster.GetRawText().Contains(other.GetHostName()),"legacy curse is private");
 agent.Dispose();
 Console.WriteLine(checks + " server-only checks passed");

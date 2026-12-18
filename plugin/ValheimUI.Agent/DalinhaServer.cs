@@ -62,7 +62,7 @@ namespace ValheimUI.Agent
         private bool Unsafe(ZDO z) => z == null || Dead(z) || Attached(z) || z.GetPosition().y > 3000
             || Danger(z.GetPosition());
 
-        public CommandResult Execute(string verb, string id)
+        public CommandResult Execute(string verb, string id, string sceneId = null)
         {
             if (!IsId(id) || world == 0 || ZNet.instance.GetWorldUID() != world)
                 return Error("Mundo ou identificador inválido.");
@@ -77,17 +77,24 @@ namespace ValheimUI.Agent
                 else if (phase != Returning) BeginReturn(Aborted, now);
                 return new CommandResult { Ok = true, Message = "Cancelamento solicitado." };
             }
-            if (verb != "dalinha" || Active(phase) || phase == Recovery) return Error("Já existe uma convocação pendente.");
+            if (verb == "dalinha") sceneId = "dalinha";
+            else if (verb != "encounter" || sceneId == "dalinha") return Error("Evento inválido.");
+            if (settings == null || !settings.Enabled(sceneId)) return Error("Evento desabilitado ou desconhecido.");
+            if (Active(phase) || phase == Recovery) return Error("Já existe uma convocação pendente.");
             var selected = sessions.FirstOrDefault(s => s.Token == id);
             if (selected == null || !ZNet.instance.GetPeers().Contains(selected.Peer)
                 || selected.Player == 0 || string.IsNullOrEmpty(selected.Host)) return Error("Sessão expirada.");
             var player = selected.Data;
             if (player == null || Dead(player) || Attached(player) || player.GetPosition().y > 3000)
                 return Error("O jogador precisa estar vivo e em terra firme.");
-            bool clear = AreaClear(player);
-            if (!ZoneSystem.instance.GetLocationIcon("StartTemple", out temple) || (clear && Danger(temple)))
+            bool travel = sceneId == "dalinha" || sceneId == "trial";
+            bool clear = AreaClear(player, sceneId == "dalinha" ? 25 : 30);
+            if (!clear && sceneId != "dalinha") return Error("Há perigo próximo. Aguarde o fim do combate.");
+            if (travel && (!ZoneSystem.instance.GetLocationIcon("StartTemple", out temple) || (clear && Danger(temple))))
                 return Error("Pedras iniciais indisponíveis ou em perigo.");
-            weather = clear ? new DalinhaWeather() : null;
+            eventId = sceneId;
+            trialArrived = false;
+            weather = clear && sceneId == "dalinha" ? new DalinhaWeather() : null;
             target = selected;
             target.Token = null;
             name = DisplayName(target.Peer.m_playerName);
@@ -133,14 +140,14 @@ namespace ValheimUI.Agent
 
         // Alert flags alone miss nearby enemies that haven't noticed the player.
         // Passive wildlife and non-hostile Dvergr do not block the countdown.
-        private bool AreaClear(ZDO player)
+        private bool AreaClear(ZDO player, float radius = 25)
         {
             var point = player.GetPosition();
             if (ZNetScene.instance == null) return false;
             ScanNearby(point);
             foreach (var z in nearby)
             {
-                if (!Near(z.GetPosition(), point, 25f) || Dead(z) || (stage != null && stage.IsReplica(z))) continue;
+                if (!Near(z.GetPosition(), point, radius) || Dead(z) || (scene != null && scene.IsReplica(z)) || (stage != null && stage.IsReplica(z))) continue;
                 if (z == player)
                 {
                     if (z.GetBool(ZDOVars.s_alert)) return false;
@@ -227,7 +234,7 @@ namespace ValheimUI.Agent
         private void BeginReturn(string status, float now, string reason = null)
         {
             Dispose();
-            if (origin == null) { Finish(status); return; }
+            if (origin == null) { Finish(status, reason); return; }
             result = status;
             returnReason = reason;
             if (reason != null) AgentPlugin.Log?.LogInfo("Dalinha: " + reason);
@@ -307,6 +314,7 @@ namespace ValheimUI.Agent
             if (t < ApproachEnd) return false;
             if (petObserved)
             {
+                Pardon();
                 forgiven = true;
                 since = now - ApproachEnd;
                 t = ApproachEnd;
@@ -345,16 +353,16 @@ namespace ValheimUI.Agent
                 {
                     if (arrived < 0) arrived = now;
                     if (now - arrived < 2) return;
-                    if (rejectedAt >= 0)
+                    if (eventId == "dalinha" && rejectedAt >= 0)
                         Say("Odin se envergonha de você,\nDalinha jamais esquecerá");
-                    else if (result == Completed)
+                    else if (eventId == "dalinha" && result == Completed)
                     {
                         React("shrug");
                         Say("Ninguém vai acreditar em você.");
                     }
                     Finish(result, returnReason);
                 }
-                else if (retry && Near(pos, temple, 24) && !Attached(z) && !Danger(origin.Point))
+                else if (retry && (Near(pos, temple, 24) || (eventId == "trial" && trialArrived && Near(pos, center, 32))) && !Attached(z) && !Danger(origin.Point))
                 {
                     retry = false;
                     Move(origin.Point, origin.Yaw, now);
@@ -362,16 +370,30 @@ namespace ValheimUI.Agent
                 else arrived = -1;
                 return;
             }
+            if (eventId != "dalinha" && phase != Travelling)
+            {
+                AdvanceEncounter(z, now);
+                return;
+            }
             if (phase == Travelling)
             {
-                weather.Transit(pos);
+                weather?.Transit(pos);
                 if (now - sent > 40) { BeginReturn(Failed, now, "O jogo não confirmou a chegada às pedras em 40 s."); return; }
                 if (now - sent < 5 || !Near(pos, temple, 8)) { arrived = -1; return; }
                 if (arrived < 0) arrived = now;
                 if (now - arrived < 2) return;
                 if (Danger(pos)) { BeginReturn(Aborted, now, "Há perigo na chegada às pedras."); return; }
                 center = pos;
+                if (eventId == "trial")
+                {
+                    trialArrived = true;
+                    if (!AreaClear(z, 30)) { BeginReturn(Aborted, now, "Há perigo nas pedras."); return; }
+                    StartScene(z, now);
+                    return;
+                }
                 stage = new DalinhaStage(center, z.GetRotation() * Vector3.forward);
+                string participant = CursePath(origin.Host, origin.Player);
+                if (!roster.ContainsKey(participant)) RecordVerdict(participant, name, "unresolved");
                 phase = Ritual;
                 since = now - 25;
                 t = 25;
@@ -443,7 +465,10 @@ namespace ValheimUI.Agent
                 Dispose();
                 sessions.Clear();
                 origin = DalinhaReturn.Load(snapshot.WorldUID);
+                settings = EncounterSettings.Load(snapshot.WorldUID);
+                ResetEncounters();
                 world = snapshot.WorldUID;
+                LoadRoster();
                 rejectedAt = HasCurseForTrip() ? now : -1f;
                 run = origin?.Run;
                 name = detail = null;
@@ -464,6 +489,8 @@ namespace ValheimUI.Agent
                 }
             }
             foreach (var session in sessions) CheckRevenge(session, now);
+            try { UpdateEncounters(now); }
+            catch (Exception ex) { AgentPlugin.Log?.LogWarning("Eventos: " + ex.Message); }
             try { Advance(now); }
             catch (Exception e)
             {
@@ -479,6 +506,9 @@ namespace ValheimUI.Agent
             var w = new JsonWriter();
             w.BeginObject();
             w.Prop("phase", phase);
+            w.Prop("event", eventId);
+            w.Prop("settings", settings.Csv);
+            WriteRoster(w);
             if (run != null) w.Prop("run_id", run);
             if (name != null) w.Prop("target_name", name);
             if (detail != null) w.Prop("detail", detail);
@@ -487,6 +517,12 @@ namespace ValheimUI.Agent
         }
 
         public void Dispose()
+        {
+            try { ClearScene(); }
+            finally { ClearDalinha(); }
+        }
+
+        private void ClearDalinha()
         {
             try { stage?.Dispose(); }
             finally { weather?.Dispose(); }

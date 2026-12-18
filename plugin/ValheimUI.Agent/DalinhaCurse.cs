@@ -26,7 +26,12 @@ namespace ValheimUI.Agent
         private void MarkCurse()
         {
             // The return checkpoint already created the directory before departure.
-            try { File.WriteAllText(CursePath(origin.Host, origin.Player), run); }
+            try
+            {
+                string path = CursePath(origin.Host, origin.Player);
+                File.WriteAllText(path, run);
+                RecordVerdict(path, name, "cursed");
+            }
             catch (Exception e) { CurseError(e); }
         }
 
@@ -52,6 +57,7 @@ namespace ValheimUI.Agent
                 if (!File.Exists(path)) return;
                 string pending = Path.ChangeExtension(path, "revenge");
                 File.Move(path, pending);
+                RecordVerdict(path, session.Peer.m_playerName, "avenged");
                 session.RevengePath = pending;
                 session.RevengeAt = Time.realtimeSinceStartup + 2.5f;
             }

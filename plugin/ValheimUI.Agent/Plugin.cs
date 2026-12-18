@@ -176,7 +176,7 @@ namespace ValheimUI.Agent
 
         private void OnDestroy()
         {
-            Dalinha.Dispose();
+            Dalinha.Shutdown();
             Instance = null;
             _explored.MaybeSave(true);
             _discoveries.MaybeSave(true);
@@ -189,6 +189,7 @@ namespace ValheimUI.Agent
 
             var now = Time.realtimeSinceStartup;
             Dalinha.Animate(now);
+            Dalinha.AnimateEncounter(now);
             if ((now - _lastCapture) * 1000f >= Math.Max(100, _intervalMs.Value))
             {
                 _lastCapture = now;

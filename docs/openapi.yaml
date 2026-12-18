@@ -1231,7 +1231,7 @@ paths:
     post:
       tags: [agent]
       summary: Run a command through the agent
-      description: Only administrators may send dalinha or dalinha_abort. The server agent runs the event without a client plugin. Neither command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
+      description: Only administrators may send dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For encounter_config send only the settings CSV in message. The server agent runs the event without a client plugin. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
       x-role: operator
       requestBody:
         required: true
@@ -2768,12 +2768,27 @@ components:
         remaining_seconds: { type: number }
         position: { $ref: '#/components/schemas/Vec3' }
 
+    DalinhaParticipant:
+      type: object
+      required: [id, name, status, online, updated]
+      properties:
+        id: { type: string, description: Opaque character reference scoped to the world }
+        name: { type: string }
+        status: { type: string, enum: [unresolved, cursed, forgiven, avenged] }
+        online: { type: boolean }
+        updated: { type: integer, format: int64, description: Unix seconds of last recorded status }
     DalinhaStatus:
       type: object
       description: Current or most recent run. Recovery blocks new events until the pending return is resolved. Only returned to administrators by GET /agent.
       required: [phase]
       properties:
         phase: { type: string, enum: [idle, preparing, travelling, ritual, returning, completed, aborted, failed, recovery] }
+        participants:
+          type: array
+          nullable: true
+          items: { $ref: '#/components/schemas/DalinhaParticipant' }
+        event: { type: string, description: Current or most recent encounter ID }
+        settings: { type: string, description: 'CSV of enabled mask, automatic flag, coal multiplier, gear flag, rain chance percentage, fish count, duration seconds and cooldown minutes' }
         run_id: { type: string, pattern: '^[0-9a-f]{32}$' }
         target_name: { type: string }
         detail: { type: string }
@@ -2822,7 +2837,7 @@ components:
       type: object
       required: [command]
       properties:
-        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop, dalinha, dalinha_abort] }
+        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop, dalinha, dalinha_abort, encounter, encounter_config] }
         target: { type: string, description: 'Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits.' }
         message: { type: string, maxLength: 200, description: Text shown to every player (broadcast, say) }
         style: { type: string, enum: [center, topleft], description: Where the broadcast appears on screen }

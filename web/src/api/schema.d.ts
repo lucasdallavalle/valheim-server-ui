@@ -2883,7 +2883,7 @@ export interface paths {
         put?: never;
         /**
          * Run a command through the agent
-         * @description Only administrators may send dalinha or dalinha_abort. The server agent runs the event without a client plugin. Neither command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
+         * @description Only administrators may send dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For encounter_config send only the settings CSV in message. The server agent runs the event without a client plugin. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
          */
         post: {
             parameters: {
@@ -4989,10 +4989,28 @@ export interface components {
             remaining_seconds: number;
             position: components["schemas"]["Vec3"];
         };
+        DalinhaParticipant: {
+            /** @description Opaque character reference scoped to the world */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "unresolved" | "cursed" | "forgiven" | "avenged";
+            online: boolean;
+            /**
+             * Format: int64
+             * @description Unix seconds of last recorded status
+             */
+            updated: number;
+        };
         /** @description Current or most recent run. Recovery blocks new events until the pending return is resolved. Only returned to administrators by GET /agent. */
         DalinhaStatus: {
             /** @enum {string} */
             phase: "idle" | "preparing" | "travelling" | "ritual" | "returning" | "completed" | "aborted" | "failed" | "recovery";
+            participants?: components["schemas"]["DalinhaParticipant"][] | null;
+            /** @description Current or most recent encounter ID */
+            event?: string;
+            /** @description CSV of enabled mask, automatic flag, coal multiplier, gear flag, rain chance percentage, fish count, duration seconds and cooldown minutes */
+            settings?: string;
             run_id?: string;
             target_name?: string;
             detail?: string;
@@ -5043,7 +5061,7 @@ export interface components {
         };
         AgentCommandRequest: {
             /** @enum {string} */
-            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop" | "dalinha" | "dalinha_abort";
+            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop" | "dalinha" | "dalinha_abort" | "encounter" | "encounter_config";
             /** @description Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits. */
             target?: string;
             /** @description Text shown to every player (broadcast */

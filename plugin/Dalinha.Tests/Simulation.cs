@@ -54,7 +54,7 @@ public class ZoneSystem
 }
 public class MessageHud { public enum MessageType { Center } }
 public class ZDOExtraData { public enum ConnectionType { SyncTransform } }
-public enum ZDOVars { s_playerID, s_health, s_dead, s_alert, s_aggravated, s_pvp, s_tamed, s_inBed, s_velHash }
+public enum ZDOVars { s_creator, s_playerID, s_health, s_dead, s_alert, s_aggravated, s_pvp, s_tamed, s_inBed, s_velHash }
 public class ZDO
 {
     public int Id;
@@ -170,4 +170,47 @@ public class Attack
     public AttackType m_attackType;
     public string m_attackAnimation;
     public int m_attackChainLevels, m_attackRandomAnimations;
+}
+
+namespace ValheimUI.Agent
+{
+    internal sealed class ThorOffering : IDisposable
+    {
+        public static int Offer;
+        public void Dispose() {}
+        public void Tick(float now, EncounterSettings cfg, Action<long,int> apply)
+        {
+            if (Offer > 0) apply(7,Offer);
+            Offer = 0;
+        }
+    }
+    internal sealed class EncounterScene : IDisposable
+    {
+        internal static int Live;
+        public EncounterScene(string id,Vector3 p,Vector3 f,Action<string> say) { Live++; }
+        public bool Render(float t,ZDO z) => t >= 10;
+        public bool IsReplica(ZDO z) => false;
+        public void Dispose() { Live--; }
+    }
+    internal sealed class ThorFish : IDisposable
+    {
+        internal static int Live;
+        public ThorFish(Vector3 p,int n,int seconds) { Live++; }
+        public void Render(float t) {}
+        public void Dispose() { Live--; }
+    }
+}
+
+public class Piece {}
+public class Heightmap { public enum Biome { Mountain, AshLands } }
+public class WorldGenerator
+{
+    public static WorldGenerator instance = new();
+    public Heightmap.Biome GetBiome(Vector3 p) => Heightmap.Biome.Mountain;
+}
+public class EnvMan { public static bool IsNight()=>false; }
+public sealed class Dice : Random
+{
+    public int Roll = 99;
+    public override int Next(int max) => Math.Min(max-1,Roll);
 }

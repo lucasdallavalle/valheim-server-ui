@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -59,7 +61,7 @@ const ModSourceBundled ModSource = "bundled"
 var OperatorAgentCommands = []string{"save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop"}
 
 // AgentCommands also includes administrator actions tied to a live game session.
-var AgentCommands = slices.Concat(OperatorAgentCommands, []string{"dalinha", "dalinha_abort"})
+var AgentCommands = slices.Concat(OperatorAgentCommands, []string{"dalinha", "dalinha_abort", "encounter", "encounter_config"})
 
 type Vec3 struct {
 	X float64 `json:"x"`
@@ -101,12 +103,23 @@ type AgentWorldEvent struct {
 	Position         Vec3    `json:"position"`
 }
 
+type DalinhaParticipant struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Online  bool   `json:"online"`
+	Updated int64  `json:"updated"`
+}
+
 // DalinhaStatus is included only in administrators' direct status responses.
 type DalinhaStatus struct {
-	Phase      string `json:"phase"`
-	RunID      string `json:"run_id,omitempty"`
-	TargetName string `json:"target_name,omitempty"`
-	Detail     string `json:"detail,omitempty"`
+	Participants []DalinhaParticipant `json:"participants"`
+	Event        string               `json:"event,omitempty"`
+	Settings     string               `json:"settings,omitempty"`
+	Phase        string               `json:"phase"`
+	RunID        string               `json:"run_id,omitempty"`
+	TargetName   string               `json:"target_name,omitempty"`
+	Detail       string               `json:"detail,omitempty"`
 }
 
 // AgentStatus is GET /v1/status as reported by the plugin.
@@ -196,6 +209,16 @@ var dalinhaIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 func ValidateAgentCommand(req AgentCommandRequest) []FieldError {
 	var fields []FieldError
 	switch req.Command {
+	case "encounter_config":
+		if !validEncounterSettings(req.Message) || req != (AgentCommandRequest{Command: req.Command, Message: req.Message}) {
+			fields = append(fields, FieldError{Field: "message", Message: "invalid encounter settings"})
+		}
+	case "encounter":
+		if !slices.Contains(encounterIDs, req.Message) {
+			fields = append(fields, FieldError{Field: "message", Message: "unknown encounter"})
+		}
+		req.Message = ""
+		fallthrough
 	case "dalinha", "dalinha_abort":
 		if !dalinhaIDPattern.MatchString(req.Target) || req.Target == "00000000000000000000000000000000" {
 			fields = append(fields, FieldError{Field: "target", Message: "expected a nonzero session token or run id of 32 lowercase hex digits"})
@@ -439,4 +462,24 @@ type InstanceMap struct {
 type MapRenderRequest struct {
 	Size  int  `json:"size,omitempty"`
 	Force bool `json:"force,omitempty"`
+}
+
+var encounterIDs = []string{"revenge", "fenrir", "trial", "party", "watcher", "stranger", "rabbits", "deer", "seal", "chicks", "bear", "inspection", "fish"}
+
+func validEncounterSettings(raw string) bool {
+	if len(raw) > 40 {
+		return false
+	}
+	bounds := [][2]int{{0, 16383}, {0, 1}, {1, 10}, {0, 1}, {0, 100}, {1, 80}, {15, 90}, {1, 240}}
+	parts := strings.Split(raw, ",")
+	if len(parts) != len(bounds) {
+		return false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || strconv.Itoa(n) != p || n < bounds[i][0] || n > bounds[i][1] {
+			return false
+		}
+	}
+	return true
 }

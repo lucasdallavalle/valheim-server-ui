@@ -182,7 +182,7 @@ namespace ValheimUI.Agent
             return z;
         }
 
-        private static ZDO Live(ZDOID id)
+        internal static ZDO Live(ZDOID id)
         {
             if (id == ZDOID.None) return null;
             var z = ZDOMan.instance.GetZDO(id);
@@ -193,7 +193,11 @@ namespace ValheimUI.Agent
         // vanilla remote player's appearance and animation state are replicated.
         private void Viking(Vector3 pos, Quaternion rotation)
         {
-            var z = Spawn(dancer, pos, rotation, troupe);
+            DressDancer(Spawn(dancer, pos, rotation, troupe));
+        }
+
+        internal static void DressDancer(ZDO z)
+        {
             z.Set(ZDOVars.s_modelIndex, 0);
             z.Set(ZDOVars.s_noHair, true);
             z.Set(ZDOVars.s_beardItem, "Beard26".GetStableHashCode());
