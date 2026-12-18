@@ -15,7 +15,7 @@ async function mockManager(page: Page, role: Role = 'admin') {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
   const commands: unknown[] = []
   const instance = {
-    id: 'main', name: 'Valheim Lab', config: { world: 'Midgard', port: 2456 },
+    id: 'main', name: 'Valheim Lab', config: { world: 'Midgard', port: 2456, name: 'Testing', password: '********', public: false, crossplay: false, save_interval_sec: 1800, game_backups: 4, game_backup_short_sec: 7200, game_backup_long_sec: 43200, backup_keep_last: 5, backup_keep_days: 3, bepinex_enabled: true, backup_before_update: true },
     status: { state: 'running', players_online: 2 },
   }
   const state = {
@@ -201,5 +201,27 @@ for (const role of ['viewer', 'operator'] as const) {
     await page.keyboard.press(']')
     await expect(page).toHaveURL(/\/worlds$/)
     expect(commands).toEqual([])
+  })
+}
+
+for (const pending_restart of [false, true]) {
+  test('world rules respect pending_restart=' + pending_restart, async ({page}, info) => {
+    const {errors} = await mockManager(page)
+    await page.route('**/api/v1/instances/main', request => {
+      if (request.request().method() !== 'PATCH') return request.fallback()
+      const data = request.request().postDataJSON()
+      expect(data.config.modifiers.combat).toEqual('easy')
+      return request.fulfill({json:{instance:{id:'main', ...data, status:{state:'running',players_online:2,pending_restart}}}})
+    })
+    await page.goto('/instances/main/config')
+    const hint = page.getByText(/Choose Normal to reset an override/)
+    await expect(hint).toBeVisible()
+    await hint.scrollIntoViewIfNeeded()
+    await page.screenshot({path:info.outputPath('rules.png')})
+    await page.getByRole('combobox', {name:'Combat',exact:true}).click()
+    await page.getByRole('option', {name:'Easy',exact:true}).click()
+    await page.getByRole('button',{name:'Save changes'}).click()
+    await expect(page.getByText(pending_restart ? 'Saved. Some changes require a restart.' : 'Changes saved',{exact:true})).toBeVisible()
+    expect(errors).toEqual([])
   })
 }
