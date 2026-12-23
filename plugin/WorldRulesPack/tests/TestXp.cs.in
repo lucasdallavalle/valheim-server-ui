@@ -9,14 +9,14 @@ namespace BepInEx {
   public void CancelInvoke(string method){}
  }
 }
-enum GlobalKeys { SkillGainRate }
-class Game { public static Game instance=new Game(); public static float m_skillGainRate=1; }
+enum GlobalKeys { SkillGainRate, EnemyLevelUpRate }
+class Game { public static Game instance=new Game(); public static float m_skillGainRate=1, m_enemyLevelUpRate=1; }
 class ZRoutedRpc { public static object instance=new object(); }
 class ZoneSystem {
  public static ZoneSystem instance=new ZoneSystem();
  public int Writes;
- public bool GetGlobalKeyExact(string s){return s=="skillgainrate 500" && Game.m_skillGainRate==5;}
- public void SetGlobalKey(GlobalKeys key,float rate){Writes++;Game.m_skillGainRate=rate/100f;}
+ public bool GetGlobalKeyExact(string s){return s=="enemyleveluprate 150" && Game.m_enemyLevelUpRate==1.5f || s=="skillgainrate 500" && Game.m_skillGainRate==5;}
+ public void SetGlobalKey(GlobalKeys key,float rate){Writes++;if(key==GlobalKeys.SkillGainRate)Game.m_skillGainRate=rate/100f;else Game.m_enemyLevelUpRate=rate/100f;}
 }
 class ZNet {
  public static ZNet instance=new ZNet(); public static object World=new object();
@@ -34,7 +34,7 @@ class TestXp {
   if(ZoneSystem.instance.Writes!=0)throw new Exception("Wrong scope");
   ZNet.instance.dedicated=true;
   for(int i=0;i<5;i++)apply.Invoke(mod,null);
-  if(ZoneSystem.instance.Writes!=1 || Game.m_skillGainRate!=5)throw new Exception("Rate or repeated write");
-  Console.WriteLine("XP scope, rate and idempotence passed");
+  if(ZoneSystem.instance.Writes!=2 || Game.m_skillGainRate!=5 || Game.m_enemyLevelUpRate!=1.5f)throw new Exception("Rate or repeated write");
+  Console.WriteLine("XP and star scope, rates and idempotence passed");
  }
 }

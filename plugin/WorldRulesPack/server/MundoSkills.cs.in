@@ -1,6 +1,6 @@
 using BepInEx;
 
-[BepInPlugin("local.@SLUG@.skills", "Mundo Skills", "1.0.0")]
+[BepInPlugin("local.@SLUG@.skills", "Mundo Skills", "1.1.0")]
 public sealed class MundoSkills : BaseUnityPlugin
 {
     private int readyTicks;
@@ -14,17 +14,20 @@ public sealed class MundoSkills : BaseUnityPlugin
             !net.IsDedicated() || !net.IsServer() || net.GetWorldUID() != @UID@L ||
             net.GetWorldName() != "@WORLD@" || ZRoutedRpc.instance == null) return;
         if (++readyTicks < 3) return;
-        if (zone.GetGlobalKeyExact("skillgainrate 500"))
+        bool xp = zone.GetGlobalKeyExact("skillgainrate 500");
+        bool stars = zone.GetGlobalKeyExact("enemyleveluprate 150");
+        if (xp && stars)
         {
-            Logger.LogInfo("@WORLD@ skillgainrate=500; effective=" + Game.m_skillGainRate);
+            Logger.LogInfo("@WORLD@ skillgainrate=500; effective=" + Game.m_skillGainRate + "; enemyLevelUp=" + Game.m_enemyLevelUpRate);
             CancelInvoke("ApplyRate");
             return;
         }
         if (++attempts > 3) {
-            Logger.LogError("Could not confirm XP rule.");
+            Logger.LogError("Could not confirm XP and enemy level rate.");
             CancelInvoke("ApplyRate");
             return;
         }
-        zone.SetGlobalKey(GlobalKeys.SkillGainRate, 500f);
+        if (!xp) zone.SetGlobalKey(GlobalKeys.SkillGainRate, 500f);
+        if (!stars) zone.SetGlobalKey(GlobalKeys.EnemyLevelUpRate, 150f);
     }
 }

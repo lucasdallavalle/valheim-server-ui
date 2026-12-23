@@ -4,7 +4,7 @@
     "playerdamage": 100,
     "enemydamage": 100,
     "enemyspeedsize": 100,
-    "enemyleveluprate": 100,
+    "enemyleveluprate": 150,
     "skillgainrate": 500,
     "resourcerate": 300
   }

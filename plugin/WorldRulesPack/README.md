@@ -18,8 +18,8 @@ Managed aponta para valheim_server_Data/Managed ou valheim_Data/Managed. Core ap
 Faça backup do mundo e verifique se a instância está vazia antes de reiniciar. Instale apenas MundoRules.dll e MundoSkills.dll em subpastas separadas de BepInEx/plugins no servidor dedicado. Não substitua o agente do painel. Não há necessidade de instalar esses dois plugins nos clientes.
 
 - MundoRules atua antes de ZoneSystem.SetStartingGlobalKeys. O jogo reaplica o último resumo de preset após ler os valores individuais. A remoção de uma só ocorrência no modo ao vivo pode deixar outras cópias. A migração remove o lote histórico de 42 resumos antigos somente quando os quatro valores explícitos posteriores correspondem a Difícil. Fora dessa assinatura, mantém o último resumo entre duplicatas. Um preset único é preservado. A correção não força uma dificuldade nem sincroniza outras divergências do painel.
-- MundoSkills ajusta SkillGainRate para 500, ou 5x, depois que o mundo está pronto. Modificadores personalizados podem afetar conquistas.
-- Após iniciar, confira no LogOutput.log o número de entradas removidas e effective=5. Confira no agente o mundo, os modificadores e as chaves de progresso. Solicite um save e confira a conclusão da etapa 5/5 e os metadados FWL2. No próximo carregamento, sem novas duplicações, o número removido deve ser zero.
+- MundoSkills ajusta SkillGainRate para 500 (5x) e EnemyLevelUpRate para 150 (1,5x a taxa básica), depois que o mundo está pronto. Modificadores personalizados podem afetar conquistas.
+- Após iniciar, confira no LogOutput.log o número de entradas removidas e os valores effective=5 e enemyLevelUp=1.5. Confira no agente o mundo, os modificadores e as chaves de progresso. Solicite um save e confira a conclusão da etapa 5/5 e os metadados FWL2. No próximo carregamento, sem novas duplicações, o número removido deve ser zero.
 
 ## Cliente opcional
 
@@ -31,6 +31,6 @@ Com a instância parada, remova apenas os plugins correspondentes. As chaves já
 
 ## Perfil de referência
 
-O mundo salvo é a fonte das regras aplicadas na inicialização. O arquivo profile.json registra a configuração escolhida para conferência. Ele não sobrescreve mudanças futuras do administrador. Combate Normal usa 100% de dano dos jogadores e inimigos, velocidade e tamanho dos inimigos e taxa de aumento de nível. As quatro chaves ausentes equivalem a 100%. O XP é 500% e os recursos são 300%. Nenhum valor de dificuldade deve ser reaplicado por um preset antigo ou por argumentos de inicialização.
+O mundo salvo é a fonte das regras aplicadas na inicialização. O arquivo profile.json registra a configuração escolhida para conferência. Ele não sobrescreve mudanças futuras do administrador. Combate Normal usa 100% de dano dos jogadores e inimigos, velocidade e tamanho dos inimigos. Essas três chaves ausentes equivalem a 100%. A taxa de aumento de nível dos inimigos é 150% da base. O plugin reaplica a taxa personalizada na inicialização. Uma troca de dificuldade durante a partida pode substituir essa taxa até a próxima inicialização. O XP é 500% e os recursos são 300%. Nenhum valor de dificuldade deve ser reaplicado por um preset antigo ou por argumentos de inicialização.
 
 Para verificar os seis valores sem alterar o mundo, execute `python3 verify_profile.py /caminho/para/_main.NUMERO.fwl2` no diretório deste pacote, apontando para os metadados da gravação atual. O verificador exige formato 42 e rejeita presets residuais e taxas duplicadas. Depois de iniciar, compare também os modificadores efetivos em /v1/status com o perfil.
