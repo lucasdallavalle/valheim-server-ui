@@ -1,0 +1,18 @@
+using System;
+using System.Collections.Generic;
+class TestRules {
+ static int Run(List<string> a) {return PresetList.Normalize(a,@UID@L,"@WORLD@");}
+ static void Check(bool v){if(!v)throw new Exception();}
+ static void Main(){
+ var a=new List<string>{"deathkeepequip","skillreductionrate 15","teleportall","playerevents","fire","resourcerate 300","eventrate 0","skillgainrate 500","enemyleveluprate 120","enemyspeedsize 110","enemydamage 150","playerdamage 85"};
+ var b=new List<string>(a);
+ for(int i=0;i<42;i++)b.Insert(5,"preset combat_veryhard:deathpenalty_casual:resources_most:raids_"+(i%2==0?"more":"none")+":portals_casual");
+ Check(PresetList.Normalize(b,42,"@WORLD@")==0);
+ Check(PresetList.Normalize(b,@UID@L,"Other")==0);
+ Check(Run(b)==42); Check(string.Join("|",b)==string.Join("|",a));Check(Run(b)==0);
+ b.Add("preset combat_veryhard");Check(Run(b)==0);
+ b.Add("preset combat_easy");Check(Run(b)==1 && b[b.Count-1]=="preset combat_easy");
+ b.Remove("preset combat_easy"); Check(Run(b)==0 && b.Count==a.Count);
+ b.Insert(0,"preset hard");b.Add("preset hard");Check(Run(b)==1 && b[b.Count-1]=="preset hard");
+ Console.WriteLine("9 assertions passed"); }
+}

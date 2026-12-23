@@ -1,0 +1,31 @@
+using System;
+using System.Reflection;
+namespace BepInEx {
+ public class BepInPlugin:Attribute { public BepInPlugin(string a,string b,string c){} }
+ public class BaseUnityPlugin { public BaseUnityPlugin Logger {get{return this;}} public void LogInfo(string s){} }
+}
+namespace HarmonyLib {
+ public class Harmony { public Harmony(string s){} public void Patch(object m, HarmonyMethod prefix){} public void UnpatchSelf(){} }
+ public class HarmonyMethod { public HarmonyMethod(Type t, string n){} }
+ public class AccessTools {public static object Method(Type t,string s,Type[] a){return null;} }
+}
+class Skills {}
+class Player {}
+class ZNet {
+ public static ZNet instance;
+ public static object World;
+ public long uid; public string name;
+ public long GetWorldUID(){return uid;}
+ public string GetWorldName(){return name;}
+}
+class Test {
+ static void Check(bool expected){
+ bool actual=(bool)typeof(SemPerdas).GetMethod("AllowPenalty",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,null);
+ if(actual!=expected)throw new Exception();
+ }
+ static void Main(){
+ Check(true);ZNet.instance=new ZNet{uid=@UID@L,name="@WORLD@"};Check(true);
+ ZNet.World=new object();Check(false);ZNet.instance.uid=123;Check(true);
+ ZNet.instance.uid=@UID@L;ZNet.instance.name="Outro";Check(true); Console.WriteLine("5 checks passed");
+ }
+}

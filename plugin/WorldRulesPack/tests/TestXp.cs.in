@@ -1,0 +1,40 @@
+using System;
+using System.Reflection;
+namespace BepInEx {
+ public class BepInPlugin:Attribute { public BepInPlugin(string a,string b,string c){} }
+ public class BaseUnityPlugin {
+  public BaseUnityPlugin Logger {get{return this;}}
+  public void LogInfo(string s){} public void LogError(string s){}
+  public void InvokeRepeating(string method,float delay,float interval){}
+  public void CancelInvoke(string method){}
+ }
+}
+enum GlobalKeys { SkillGainRate }
+class Game { public static Game instance=new Game(); public static float m_skillGainRate=1; }
+class ZRoutedRpc { public static object instance=new object(); }
+class ZoneSystem {
+ public static ZoneSystem instance=new ZoneSystem();
+ public int Writes;
+ public bool GetGlobalKeyExact(string s){return s=="skillgainrate 500" && Game.m_skillGainRate==5;}
+ public void SetGlobalKey(GlobalKeys key,float rate){Writes++;Game.m_skillGainRate=rate/100f;}
+}
+class ZNet {
+ public static ZNet instance=new ZNet(); public static object World=new object();
+ public bool dedicated=true; public long uid=42;
+ public bool IsServer(){return true;} public bool IsDedicated(){return dedicated;}
+ public long GetWorldUID(){return uid;} public string GetWorldName(){return "@WORLD@";}
+}
+class TestXp {
+ static void Main(){
+  var mod=new MundoSkills();
+  var apply=typeof(MundoSkills).GetMethod("ApplyRate",BindingFlags.NonPublic|BindingFlags.Instance);
+  for(int i=0;i<4;i++)apply.Invoke(mod,null);
+  ZNet.instance.uid=@UID@L;ZNet.instance.dedicated=false;
+  for(int i=0;i<4;i++)apply.Invoke(mod,null);
+  if(ZoneSystem.instance.Writes!=0)throw new Exception("Wrong scope");
+  ZNet.instance.dedicated=true;
+  for(int i=0;i<5;i++)apply.Invoke(mod,null);
+  if(ZoneSystem.instance.Writes!=1 || Game.m_skillGainRate!=5)throw new Exception("Rate or repeated write");
+  Console.WriteLine("XP scope, rate and idempotence passed");
+ }
+}

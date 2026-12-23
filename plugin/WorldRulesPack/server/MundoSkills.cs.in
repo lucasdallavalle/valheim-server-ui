@@ -1,0 +1,30 @@
+using BepInEx;
+
+[BepInPlugin("local.@SLUG@.skills", "Mundo Skills", "1.0.0")]
+public sealed class MundoSkills : BaseUnityPlugin
+{
+    private int readyTicks;
+    private int attempts;
+    private void Awake() { InvokeRepeating("ApplyRate", 2f, 2f); }
+    private void ApplyRate()
+    {
+        var net = ZNet.instance;
+        var zone = ZoneSystem.instance;
+        if (net == null || zone == null || Game.instance == null || ZNet.World == null ||
+            !net.IsDedicated() || !net.IsServer() || net.GetWorldUID() != @UID@L ||
+            net.GetWorldName() != "@WORLD@" || ZRoutedRpc.instance == null) return;
+        if (++readyTicks < 3) return;
+        if (zone.GetGlobalKeyExact("skillgainrate 500"))
+        {
+            Logger.LogInfo("@WORLD@ skillgainrate=500; effective=" + Game.m_skillGainRate);
+            CancelInvoke("ApplyRate");
+            return;
+        }
+        if (++attempts > 3) {
+            Logger.LogError("Could not confirm XP rule.");
+            CancelInvoke("ApplyRate");
+            return;
+        }
+        zone.SetGlobalKey(GlobalKeys.SkillGainRate, 500f);
+    }
+}

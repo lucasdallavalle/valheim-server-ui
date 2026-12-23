@@ -1,0 +1,33 @@
+using System;
+using System.Collections.Generic;
+
+internal static class PresetList
+{
+    // The game replays only the last preset, but List.Remove removes the first.
+    // Allow later intentional presets, even VeryHard, to take effect.
+    internal static int Normalize(List<string> keys, long uid, string world)
+    {
+        if (uid != @UID@L || world != "@WORLD@" || keys == null) return 0;
+        var indices = new List<int>();
+        bool oldBatch = true;
+        for (int i = 0; i < keys.Count; ++i)
+        {
+            string key = keys[i];
+            if (key == null || !key.StartsWith("preset ", StringComparison.OrdinalIgnoreCase)) continue;
+            indices.Add(i);
+            oldBatch &= key.StartsWith("preset combat_veryhard:deathpenalty_casual:resources_", StringComparison.Ordinal)
+                && key.EndsWith(":portals_casual", StringComparison.Ordinal);
+        }
+        if (indices.Count < 2) return 0;
+        // One-time migration: these historical summaries precede the newer
+        // explicit combat values. Never reconstruct unrelated world settings.
+        bool migrate = oldBatch && indices.Count == 42 &&
+            keys.IndexOf("enemydamage 150") > indices[41] &&
+            keys.IndexOf("playerdamage 85") > indices[41] &&
+            keys.IndexOf("enemyleveluprate 120") > indices[41] &&
+            keys.IndexOf("enemyspeedsize 110") > indices[41];
+        int count = indices.Count - (migrate ? 0 : 1);
+        for (int j = count - 1; j >= 0; --j) keys.RemoveAt(indices[j]);
+        return count;
+    }
+}

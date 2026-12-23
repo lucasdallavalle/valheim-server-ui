@@ -1,0 +1,25 @@
+using BepInEx;
+using HarmonyLib;
+
+[BepInPlugin("local.@SLUG@.rules", "Mundo Rules", "1.0.0")]
+public sealed class MundoRules : BaseUnityPlugin
+{
+    private static BepInEx.Logging.ManualLogSource log;
+    private Harmony patch;
+    private void Awake()
+    {
+        log = Logger;
+        patch = new Harmony("local.@SLUG@.rules");
+        patch.Patch(AccessTools.Method(typeof(ZoneSystem), "SetStartingGlobalKeys", new System.Type[]{typeof(bool)}),
+            prefix: new HarmonyMethod(typeof(MundoRules), "BeforeReplay"));
+    }
+    private static void BeforeReplay()
+    {
+        var net = ZNet.instance;
+        var w = ZNet.World;
+        if (net == null || w == null || !net.IsServer() || !net.IsDedicated()) return;
+        int n = PresetList.Normalize(w.m_startingGlobalKeys, w.m_uid, net.GetWorldName());
+        log.LogInfo("Before rule replay: removed " + n + " stale preset entries.");
+    }
+    private void OnDestroy() { if (patch != null) patch.UnpatchSelf(); }
+}
