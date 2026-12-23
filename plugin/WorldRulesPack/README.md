@@ -28,3 +28,9 @@ SemPerdas.dll pertence apenas ao perfil BepInEx do jogador. Protege habilidades 
 ## Reversão
 
 Com a instância parada, remova apenas os plugins correspondentes. As chaves já salvas persistem. Para reverter o XP, restaure a taxa anterior pelo mecanismo de regras do mundo. Caso precise restaurar o backup, preserve primeiro uma cópia do estado mais recente e considere a perda de progresso posterior ao backup.
+
+## Perfil de referência
+
+O mundo salvo é a fonte das regras aplicadas na inicialização. O arquivo profile.json registra a configuração escolhida para conferência. Ele não sobrescreve mudanças futuras do administrador. Combate Normal usa 100% de dano dos jogadores e inimigos, velocidade e tamanho dos inimigos e taxa de aumento de nível. As quatro chaves ausentes equivalem a 100%. O XP é 500% e os recursos são 300%. Nenhum valor de dificuldade deve ser reaplicado por um preset antigo ou por argumentos de inicialização.
+
+Para verificar os seis valores sem alterar o mundo, execute `python3 verify_profile.py /caminho/para/_main.NUMERO.fwl2` no diretório deste pacote, apontando para os metadados da gravação atual. O verificador exige formato 42 e rejeita presets residuais e taxas duplicadas. Depois de iniciar, compare também os modificadores efetivos em /v1/status com o perfil.
