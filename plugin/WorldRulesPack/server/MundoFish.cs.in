@@ -4,7 +4,7 @@ using BepInEx;
 using HarmonyLib;
 using UnityEngine;
 
-[BepInPlugin("local.@SLUG@.fish", "Mundo Fish", "1.1.0")]
+[BepInPlugin("local.@SLUG@.fish", "Mundo Fish", "1.2.0")]
 [BepInDependency("se.jonasthim.valheimui.agent")]
 public sealed class MundoFish : BaseUnityPlugin
 {
@@ -23,10 +23,15 @@ public sealed class MundoFish : BaseUnityPlugin
         __state = null;
         if (!EnabledHere() || __1 == null) return;
         int count = (int)countField.GetValue(__1);
+        if (count <= MaxFish)
+        {
+            log.LogInfo("ThorFish planned=" + count + " pool=original");
+            return;
+        }
         __state = new OriginalPlan { Count = count, Forge = (bool)forgeField.GetValue(__1) };
         // The agent snapshots the count and draws once in ThorFish's constructor.
         // Select its built-in legendary pool only during that draw.
-        int limited = count <= 0 ? 0 : Math.Min(MaxFish, 1 + (count - 1) / 10);
+        const int limited = MaxFish;
         countField.SetValue(__1, limited);
         forgeField.SetValue(__1, true);
         log.LogInfo("ThorFish planned=" + count + " limited=" + limited + " pool=legendary");
@@ -67,7 +72,7 @@ public sealed class MundoFish : BaseUnityPlugin
         }
         patch.Patch(ctor, new HarmonyMethod(typeof(MundoFish), "LimitRain"),
             new HarmonyMethod(typeof(MundoFish), "RestorePlan"));
-        log.LogInfo("ThorFish delivery hook ready. Limit=20; pool=legendary.");
+        log.LogInfo("ThorFish delivery hook ready. Limit=20; legendary only above 20.");
     }
     private static bool EnabledHere()
     {

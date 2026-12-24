@@ -68,13 +68,13 @@ class TestFish {
   plugin.GetField("log",flags).SetValue(null,new BepInEx.Logging.ManualLogSource());
   var limit=plugin.GetMethod("LimitRain",flags);
   var restore=plugin.GetMethod("RestorePlan",flags);
-  int[] counts={0,1,5,10,11,20,30,35,60,75,100,150,200,201,int.MaxValue};
-  int[] targets={0,1,1,1,2,2,3,4,6,8,10,15,20,20,20};
+  int[] counts={0,1,5,10,19,20,21,35,60,75,100,150,200,201,int.MaxValue};
+  int[] targets={0,1,5,10,19,20,20,20,20,20,20,20,20,20,20};
   for(int j=0;j<counts.Length;j++){
    var plan=new Plan{Count=counts[j],Forge=j%2==0};
    object[] input={plan,null};
    limit.Invoke(null,input);
-   if(!plan.Forge || plan.Count!=targets[j])throw new Exception("Unexpected fish plan");
+   if(plan.Forge!=(counts[j]>20 || j%2==0) || plan.Count!=targets[j] || (counts[j]<=20 && input[1]!=null))throw new Exception("Unexpected fish plan");
    restore.Invoke(null,input);
    if(plan.Count!=counts[j] || plan.Forge!=(j%2==0))throw new Exception("Plan not restored");
   }
