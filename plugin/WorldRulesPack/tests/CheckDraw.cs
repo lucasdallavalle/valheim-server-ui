@@ -16,6 +16,8 @@ class Check {
   mod.GetField("countField",flags).SetValue(null,n);
   mod.GetField("forgeField",flags).SetValue(null,f);
   var log=mod.GetField("log",flags);log.SetValue(null,Activator.CreateInstance(log.FieldType));
+  var filter=mod.GetMethod("ApplyProgress",flags);
+  for(int stage=0;stage<=2;stage++){
   var all=new HashSet<string>();
   var draw=t.GetMethod("Draw",fields);
   int total=0;
@@ -25,12 +27,17 @@ class Check {
    object[] args={rain,null};
    mod.GetMethod("LimitRain",flags).Invoke(null,args);
    var items=(Array)draw.Invoke(rain,new object[]{new Random(i)});
+   filter.Invoke(null,new object[]{items,stage>=1,stage>=2,new Random(513+i)});
    if(items.Length!=Math.Min(i,20))throw new Exception("count");
    if(i<=20){
     for(int j=0;j<i;j++){
      foreach(var field in new[]{"Prefab","Quality"}){
       var prop=items.GetValue(j).GetType().GetField(field,fields);
-      if(!Equals(prop.GetValue(items.GetValue(j)),prop.GetValue(original.GetValue(j))))throw new Exception("Changed original draw");
+      string id=(string)items.GetValue(j).GetType().GetField("Prefab",fields).GetValue(items.GetValue(j));
+      string old=(string)items.GetValue(j).GetType().GetField("Prefab",fields).GetValue(original.GetValue(j));
+      if(stage<1 && id=="Fish11" || stage<2 && id=="Fish10")throw new Exception("Locked species");
+      if(field=="Prefab" && (stage<1 && old=="Fish11" || stage<2 && old=="Fish10"))continue;
+      if(!Equals(prop.GetValue(items.GetValue(j)),prop.GetValue(original.GetValue(j))))throw new Exception("Changed eligible draw");
      }
     }
    }
@@ -40,7 +47,11 @@ class Check {
    mod.GetMethod("RestorePlan",flags).Invoke(null,args);
    if((int)n.GetValue(rain)!=i || (bool)f.GetValue(rain))throw new Exception("restore");
   }
-  if(!all.SetEquals(new[]{"Fish4_cave","Fish9","Fish12","Fish11","Fish10"}))throw new Exception("species");
-  Console.WriteLine("Agent Draw OK, 1-20 unchanged, overflow samples="+total+" species="+string.Join(",",all));
+  var expected=new HashSet<string>{"Fish4_cave","Fish9","Fish12"};
+  if(stage>=1)expected.Add("Fish11");
+  if(stage>=2)expected.Add("Fish10");
+  if(!all.SetEquals(expected))throw new Exception("species");
+  Console.WriteLine("Agent Draw OK, eligible catches preserved, overflow samples="+total+" species="+string.Join(",",all));
+ }
  }
 }

@@ -43,10 +43,12 @@ Ao terminar cada chamada de Render, o plugin transfere apenas os novos peixes te
 
 O teste sintético confere seleção do dono, ausência de jogadores, escopo de mundo e exclusão de entidades antigas e persistentes. Para validar em partida, observe a próxima chuva e consulte o resumo ThorFish no LogOutput.log. tracked indica entidades registradas, queued conta as solicitações de envio, skipped indica transferências ignoradas e presentBeforeCleanup conta objetos ainda válidos antes da limpeza. Esses números sozinhos não confirmam renderização ou coleta no cliente.
 
-### Quantidade e espécies na versão 1.2.0
+### Quantidade e espécies na versão 1.3.0
 
-Até 20 peixes inclusive, a quantidade, as espécies e as qualidades seguem o sorteio original. Acima de 20, a chuva gera exatamente 20 peixes da lista lendária. Exemplos incluem 10 → 10 originais, 20 → 20 originais, 21 → 20 raros e 200 → 20 raros. A regra vale para oferendas, forja, chefes e acionamentos manuais. O painel ainda mostra os valores de entrada do agente.
+Até 20 peixes inclusive, o sorteio preserva quantidades, qualidades e espécies já liberadas. Acima de 20, a chuva gera exatamente 20 peixes da lista lendária. Exemplos incluem 10 → 10 originais, 20 → 20 originais, 21 → 20 raros e 200 → 20 raros. A regra vale para oferendas, forja, chefes e acionamentos manuais. O painel ainda mostra os valores de entrada do agente.
 
 Somente acima do teto, durante a criação de ThorFish, o plugin usa temporariamente a seleção lendária de FishRain.Draw e restaura o plano depois do sorteio. O agente atual usa Fish4_cave, Fish9, Fish12, Fish11 e Fish10, com qualidade sorteada de 3 a 5 sujeita ao máximo da espécie. O bioma selecionado não limita essa lista. A duração e a limpeza do evento não mudam.
 
-Confirme "Limit=20; legendary only above 20" no início e "ThorFish planned=" no próximo evento. Se a versão do agente mudar, confira se a lista lendária continua igual. Para testar o sorteio real localmente, compile tests/CheckDraw.cs com o mesmo csc do Build.ps1 e execute o binário passando os caminhos de ValheimUI.Agent.dll e build/server/FishTest.exe, nessa ordem. Use a cópia local do agente confiável do servidor e mantenha as DLLs fora do Git.
+O filtro vale também para chuvas menores e manuais. Neste mundo as montanhas e Mistlands já estão liberadas. Apenas Fish11 (Ashlands) e Fish10 (Deep North) são filtrados, respectivamente até defeated_queen e defeated_fader. A cada sorteio, as derrotas do mundo definem a lista de substituição entre Fish4_cave, Fish9, Fish12 e as espécies liberadas pelos dois chefes. A lista não depende do histórico individual. Eventos anteriores e inventários permanecem intactos.
+
+Confirme "Limit=20; legendary only above 20; progression=queen,fader" no início e "ThorFish planned=" no próximo evento. Se a versão do agente mudar, confira se a lista lendária continua igual. Para testar o sorteio real localmente, compile tests/CheckDraw.cs com o mesmo csc do Build.ps1 e execute o binário passando os caminhos de ValheimUI.Agent.dll e build/server/FishTest.exe, nessa ordem. Use a cópia local do agente confiável do servidor e mantenha as DLLs fora do Git.

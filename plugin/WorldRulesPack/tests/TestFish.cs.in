@@ -35,10 +35,12 @@ class ZDO {
  public bool IsValid(){return true;}
  public Vector3 GetPosition(){return new Vector3();}
 }
+class ZoneSystem { public static ZoneSystem instance=new ZoneSystem(); public bool GetGlobalKey(string key){return false;} }
 class ZDOMan {
  public static ZDOMan instance=new ZDOMan();
  public Dictionary<ZDOID,ZDO> items=new Dictionary<ZDOID,ZDO>();
  public ZDO GetZDO(ZDOID id){return items[id];}
+
  public int sends;
  public void ForceSendZDO(long peer,ZDOID id){
   if(peer!=2 || id!=ZDOID.New || items[id].owner!=peer)throw new Exception("Unexpected transfer");
@@ -58,6 +60,7 @@ class ZNet {
  public List<ZNetPeer> peers=new List<ZNetPeer>();
  public List<ZNetPeer> GetPeers(){return peers;}
 }
+class SampleFish { public string Prefab; public int Quality=3; }
 class Plan { public int Count; public bool Forge; }
 class TestFish {
  static void Main(){
@@ -79,6 +82,21 @@ class TestFish {
    if(plan.Count!=counts[j] || plan.Forge!=(j%2==0))throw new Exception("Plan not restored");
   }
   Console.WriteLine("15 rain limits and restoration passed");
+  var filter=plugin.GetMethod("ApplyProgress",flags);
+  for(int mask=0;mask<4;mask++){
+   bool queen=(mask&1)!=0, fader=(mask&2)!=0;
+   string[] species={"Fish1","Fish4_cave","Fish9","Fish12","Fish11","Fish10"};
+   var fish=Array.ConvertAll(species,id=>new SampleFish{Prefab=id});
+   int changed=(int)filter.Invoke(null,new object[]{fish,queen,fader,new System.Random(42)});
+   if(changed!=(queen?0:1)+(fader?0:1))throw new Exception("Wrong replacement count");
+   for(int k=0;k<fish.Length;k++){
+    if(fish[k].Quality!=3 || (!queen && fish[k].Prefab=="Fish11") || (!fader && fish[k].Prefab=="Fish10"))
+     throw new Exception("Progression leak");
+    if((k<4 || k==4 && queen || k==5 && fader) && fish[k].Prefab!=species[k])
+     throw new Exception("Eligible catch changed");
+   }
+  }
+  Console.WriteLine("All four boss flag combinations passed");
   var before=typeof(MundoFish).GetMethod("Before",flags);
   var after=typeof(MundoFish).GetMethod("After",flags);
   var man=ZDOMan.instance;
