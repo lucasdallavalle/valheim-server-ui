@@ -15,7 +15,7 @@ Managed aponta para valheim_server_Data/Managed ou valheim_Data/Managed. Core ap
 
 ## Servidor
 
-Faça backup do mundo e verifique se a instância está vazia antes de reiniciar. Instale apenas MundoRules.dll e MundoSkills.dll em subpastas separadas de BepInEx/plugins no servidor dedicado. Não substitua o agente do painel. Não há necessidade de instalar esses dois plugins nos clientes.
+Faça backup do mundo e verifique se a instância está vazia antes de reiniciar. Instale MundoRules.dll e MundoSkills.dll em subpastas separadas de BepInEx/plugins no servidor dedicado. Não substitua o agente do painel. Não há necessidade de instalar esses plugins nos clientes.
 
 - MundoRules atua antes de ZoneSystem.SetStartingGlobalKeys. O jogo reaplica o último resumo de preset após ler os valores individuais. A remoção de uma só ocorrência no modo ao vivo pode deixar outras cópias. A migração remove o lote histórico de 42 resumos antigos somente quando os quatro valores explícitos posteriores correspondem a Difícil. Fora dessa assinatura, mantém o último resumo entre duplicatas. Um preset único é preservado. A correção não força uma dificuldade nem sincroniza outras divergências do painel.
 - MundoSkills ajusta SkillGainRate para 500 (5x) e EnemyLevelUpRate para 150 (1,5x a taxa básica), depois que o mundo está pronto. Modificadores personalizados podem afetar conquistas.
@@ -34,3 +34,11 @@ Com a instância parada, remova apenas os plugins correspondentes. As chaves já
 O mundo salvo é a fonte das regras aplicadas na inicialização. O arquivo profile.json registra a configuração escolhida para conferência. Ele não sobrescreve mudanças futuras do administrador. Combate Normal usa 100% de dano dos jogadores e inimigos, velocidade e tamanho dos inimigos. Essas três chaves ausentes equivalem a 100%. A taxa de aumento de nível dos inimigos é 150% da base. O plugin reaplica a taxa personalizada na inicialização. Uma troca de dificuldade durante a partida pode substituir essa taxa até a próxima inicialização. O XP é 500% e os recursos são 300%. Nenhum valor de dificuldade deve ser reaplicado por um preset antigo ou por argumentos de inicialização.
 
 Para verificar os seis valores sem alterar o mundo, execute `python3 verify_profile.py /caminho/para/_main.NUMERO.fwl2` no diretório deste pacote, apontando para os metadados da gravação atual. O verificador exige formato 42 e rejeita presets residuais e taxas duplicadas. Depois de iniciar, compare também os modificadores efetivos em /v1/status com o perfil.
+
+## Chuva de peixes do Thor
+
+MundoFish.dll é opcional e exclusivo do servidor dedicado. Depende da versão personalizada do Valheim UI Agent que contém ValheimUI.Agent.ThorFish e a lista de identificadores spawned. Instale em BepInEx/plugins/Local-MundoFish. Verifique a mensagem "ThorFish delivery hook ready." depois de reiniciar. Remover somente essa DLL e reiniciar desfaz a intervenção.
+
+Ao terminar cada chamada de Render, o plugin transfere apenas os novos peixes temporários ainda sob controle do servidor para o participante pronto mais próximo que simula a área. Também solicita o envio imediato dessas entidades. Não cria novos itens nem altera a oferta, as chances, o tempo ou a limpeza original. Objetos temporários sem jogador próximo continuam sujeitos à limpeza do jogo. A proteção depende do contrato interno do agente. Revalide o método e o campo ao atualizar o agente.
+
+O teste sintético confere seleção do dono, ausência de jogadores, escopo de mundo e exclusão de entidades antigas e persistentes. Para validar em partida, observe a próxima chuva e consulte o resumo ThorFish no LogOutput.log. tracked indica entidades registradas, queued conta as solicitações de envio, skipped indica transferências ignoradas e presentBeforeCleanup conta objetos ainda válidos antes da limpeza. Esses números sozinhos não confirmam renderização ou coleta no cliente.

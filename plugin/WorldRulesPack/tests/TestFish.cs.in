@@ -1,0 +1,82 @@
+// Synthetic API stand-ins. No game process, save or network required.
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+namespace BepInEx {
+ public class BepInPlugin:Attribute { public BepInPlugin(string a,string b,string c){} }
+ public class BepInDependency:Attribute { public BepInDependency(string a){} }
+ public class BaseUnityPlugin { public Logging.ManualLogSource Logger {get{return null;}} }
+ namespace Logging {public class ManualLogSource {public void LogInfo(string s){} public void LogWarning(string s){throw new Exception(s);} } }
+}
+namespace HarmonyLib {
+ public class Harmony {public Harmony(string id){} public void Patch(object m,params object[] args){} public void UnpatchSelf(){}}
+ public class HarmonyMethod {public HarmonyMethod(Type t,string name){}}
+ public class AccessTools {
+  public static Type TypeByName(string n){return null;}
+  public static FieldInfo Field(Type t,string n){return null;}
+  public static MethodInfo Method(Type t,string n,Type[] a){return null;}
+ }
+}
+namespace UnityEngine {
+ public struct Vector3 {
+  public float x;
+  public float sqrMagnitude {get{return x*x;}}
+  public static Vector3 operator -(Vector3 a,Vector3 b){return new Vector3{x=a.x-b.x};}
+ }
+}
+enum ZDOID {None,Old,New,Skipped}
+class ZDO {
+ public ZDOID m_uid;
+ public long owner;
+ public bool Persistent;
+ public bool IsOwner(){return owner==0;}
+ public void SetOwner(long uid){owner=uid;}
+ public bool IsValid(){return true;}
+ public Vector3 GetPosition(){return new Vector3();}
+}
+class ZDOMan {
+ public static ZDOMan instance=new ZDOMan();
+ public Dictionary<ZDOID,ZDO> items=new Dictionary<ZDOID,ZDO>();
+ public ZDO GetZDO(ZDOID id){return items[id];}
+ public int sends;
+ public void ForceSendZDO(long peer,ZDOID id){
+  if(peer!=2 || id!=ZDOID.New || items[id].owner!=peer)throw new Exception("Unexpected transfer");
+  sends++;
+ }
+}
+class ZNetPeer {
+ public long m_uid; public ZDOID m_characterID=ZDOID.Old; public Vector3 m_refPos;
+ public bool IsReady(){return true;}
+}
+class ZNetScene {public static bool InActiveArea(Vector3 a,Vector3 b){return (a-b).sqrMagnitude<100;}}
+class ZNet {
+ public static ZNet instance=new ZNet(); public static object World=new object();
+ public long id=@UID@L;
+ public bool IsDedicated(){return true;} public bool IsServer(){return true;}
+ public long GetWorldUID(){return id;} public string GetWorldName(){return "@WORLD@";}
+ public List<ZNetPeer> peers=new List<ZNetPeer>();
+ public List<ZNetPeer> GetPeers(){return peers;}
+}
+class TestFish {
+ static void Main(){
+  const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+  var before=typeof(MundoFish).GetMethod("Before",flags);
+  var after=typeof(MundoFish).GetMethod("After",flags);
+  var man=ZDOMan.instance;
+  var ids=new List<ZDOID>{ZDOID.Old};
+  object[] args={ids,0};
+  before.Invoke(null,args);
+  ids.Add(ZDOID.New); ids.Add(ZDOID.Skipped);
+  foreach(var id in ids)man.items[id]=new ZDO{m_uid=id};
+  man.items[ZDOID.Skipped].Persistent=true;
+  after.Invoke(null,args);
+  if(man.sends!=0)throw new Exception("No active peer");
+  for(int i=1;i<=3;i++) ZNet.instance.peers.Add(new ZNetPeer{m_uid=i,m_refPos=new Vector3{x=i==2?1:5}});
+  after.Invoke(null,args); after.Invoke(null,args);
+  if(man.sends!=1 || man.items[ZDOID.Old].owner!=0 || man.items[ZDOID.Skipped].owner!=0)throw new Exception("Wrong fish");
+  ZNet.instance.id=42;before.Invoke(null,args);
+  if((int)args[1]!=-1)throw new Exception("Other world");
+  Console.WriteLine("Fish handoff checks passed");
+ }
+}

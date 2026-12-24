@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using BepInEx;
+using HarmonyLib;
+using UnityEngine;
+
+[BepInPlugin("local.@SLUG@.fish", "Mundo Fish", "1.0.0")]
+[BepInDependency("se.jonasthim.valheimui.agent")]
+public sealed class MundoFish : BaseUnityPlugin
+{
+    private Harmony patch;
+    private static BepInEx.Logging.ManualLogSource log;
+    private static int sent, skipped;
+    private void Awake()
+    {
+        log = Logger;
+        Type type = AccessTools.TypeByName("ValheimUI.Agent.ThorFish");
+        if (type == null || AccessTools.Field(type, "spawned") == null ||
+            AccessTools.Field(type, "spawned").FieldType != typeof(List<ZDOID>))
+        {
+            log.LogWarning("ThorFish not compatible. No hooks installed.");
+            return;
+        }
+        var render = AccessTools.Method(type, "Render", new Type[]{typeof(float)});
+        var dispose = AccessTools.Method(type, "Dispose", Type.EmptyTypes);
+        if (render == null || dispose == null) return;
+        patch = new Harmony("local.@SLUG@.fish");
+        patch.Patch(render, new HarmonyMethod(typeof(MundoFish), "Before"),
+            new HarmonyMethod(typeof(MundoFish), "After"));
+        patch.Patch(dispose, new HarmonyMethod(typeof(MundoFish), "Summary"));
+        log.LogInfo("ThorFish delivery hook ready.");
+    }
+    private static bool EnabledHere()
+    {
+        var n = ZNet.instance;
+        return n != null && ZNet.World != null && n.IsServer() && n.IsDedicated()
+            && n.GetWorldUID() == @UID@L && n.GetWorldName() == "@WORLD@";
+    }
+    private static void Before(List<ZDOID> ___spawned, out int __state)
+    {
+        __state = EnabledHere() ? ___spawned.Count : -1;
+    }
+    private static void After(List<ZDOID> ___spawned, int __state)
+    {
+        if (__state < 0 || ___spawned.Count <= __state || ZDOMan.instance == null) return;
+        if (__state == 0) sent = skipped = 0;
+        for (int i = __state; i < ___spawned.Count; i++)
+        {
+            try
+            {
+                var z = ZDOMan.instance.GetZDO(___spawned[i]);
+                if (z == null || !z.IsValid() || z.Persistent || !z.IsOwner()) { skipped++; continue; }
+                // The dedicated scene can unload its local instance on the next frame.
+                // A temporary object must have a simulating owner before then.
+                Vector3 pos = z.GetPosition();
+                ZNetPeer best = null;
+                float distance = float.MaxValue;
+                foreach (var peer in ZNet.instance.GetPeers())
+                {
+                    if (peer == null || !peer.IsReady() || peer.m_characterID == ZDOID.None ||
+                        !ZNetScene.InActiveArea(pos, peer.m_refPos)) continue;
+                    float d = (peer.m_refPos - pos).sqrMagnitude;
+                    if (d < distance) { best = peer; distance = d; }
+                }
+                if (best == null) { skipped++; continue; }
+                z.SetOwner(best.m_uid);
+                ZDOMan.instance.ForceSendZDO(best.m_uid, z.m_uid);
+                sent++;
+            }
+            catch (Exception e)
+            {
+                if (++skipped == 1) log.LogWarning("ThorFish transfer: " + e.Message);
+            }
+        }
+    }
+    private static void Summary(List<ZDOID> ___spawned)
+    {
+        if (!EnabledHere() || ___spawned.Count == 0) return;
+        int valid = 0;
+        if (ZDOMan.instance != null)
+            foreach (var id in ___spawned) {
+                var z = ZDOMan.instance.GetZDO(id);
+                if (z != null && z.IsValid()) valid++;
+            }
+        log.LogInfo("ThorFish tracked=" + ___spawned.Count + " queued=" + sent +
+            " skipped=" + skipped + " presentBeforeCleanup=" + valid);
+    }
+    private void OnDestroy() { if (patch != null) patch.UnpatchSelf(); }
+}

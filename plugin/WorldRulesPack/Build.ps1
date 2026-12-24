@@ -31,12 +31,15 @@ try {
     Invoke-Checked "$out\ClientTest.exe" @()
     Invoke-Checked $Compiler @('/nologo','/out:XpTest.exe','TestXp.cs','MundoSkills.cs')
     Invoke-Checked "$out\XpTest.exe" @()
+    Invoke-Checked $Compiler @('/nologo','/out:FishTest.exe','TestFish.cs','MundoFish.cs')
+    Invoke-Checked "$out\FishTest.exe" @()
     Expand-Templates $Target $WorldUid $WorldName
     $flags = @('/nologo','/noconfig','/nostdlib','/target:library','/optimize+',"/r:$Core\BepInEx.dll","/r:$Core\0Harmony.dll")
     foreach ($ref in 'mscorlib','System','System.Core','netstandard','assembly_valheim','UnityEngine','UnityEngine.CoreModule') {
         $flags += "/r:$Managed\$ref.dll"
     }
     if ($Target -eq 'server') {
+        Invoke-Checked $Compiler ($flags + @("/r:$Managed\assembly_utils.dll",'/out:MundoFish.dll','MundoFish.cs'))
         Invoke-Checked $Compiler ($flags + @('/out:MundoRules.dll','MundoRules.cs','PresetList.cs'))
         Invoke-Checked $Compiler ($flags + @('/out:MundoSkills.dll','MundoSkills.cs'))
     } else {
