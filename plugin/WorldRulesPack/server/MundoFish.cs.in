@@ -4,13 +4,39 @@ using BepInEx;
 using HarmonyLib;
 using UnityEngine;
 
-[BepInPlugin("local.@SLUG@.fish", "Mundo Fish", "1.0.0")]
+[BepInPlugin("local.@SLUG@.fish", "Mundo Fish", "1.1.0")]
 [BepInDependency("se.jonasthim.valheimui.agent")]
 public sealed class MundoFish : BaseUnityPlugin
 {
     private Harmony patch;
     private static BepInEx.Logging.ManualLogSource log;
     private static int sent, skipped;
+    private const int MaxFish = 20;
+    private static System.Reflection.FieldInfo countField, forgeField;
+    private sealed class OriginalPlan
+    {
+        internal int Count;
+        internal bool Forge;
+    }
+    private static void LimitRain(object __1, out OriginalPlan __state)
+    {
+        __state = null;
+        if (!EnabledHere() || __1 == null) return;
+        int count = (int)countField.GetValue(__1);
+        __state = new OriginalPlan { Count = count, Forge = (bool)forgeField.GetValue(__1) };
+        // The agent snapshots the count and draws once in ThorFish's constructor.
+        // Select its built-in legendary pool only during that draw.
+        int limited = count <= 0 ? 0 : Math.Min(MaxFish, 1 + (count - 1) / 10);
+        countField.SetValue(__1, limited);
+        forgeField.SetValue(__1, true);
+        log.LogInfo("ThorFish planned=" + count + " limited=" + limited + " pool=legendary");
+    }
+    private static void RestorePlan(object __1, OriginalPlan __state)
+    {
+        if (__state == null) return;
+        countField.SetValue(__1, __state.Count);
+        forgeField.SetValue(__1, __state.Forge);
+    }
     private void Awake()
     {
         log = Logger;
@@ -28,7 +54,20 @@ public sealed class MundoFish : BaseUnityPlugin
         patch.Patch(render, new HarmonyMethod(typeof(MundoFish), "Before"),
             new HarmonyMethod(typeof(MundoFish), "After"));
         patch.Patch(dispose, new HarmonyMethod(typeof(MundoFish), "Summary"));
-        log.LogInfo("ThorFish delivery hook ready.");
+        var plan = type.Assembly.GetType("ValheimUI.Agent.FishRain");
+        if (plan == null) { log.LogWarning("FishRain missing; limit inactive."); return; }
+        countField = AccessTools.Field(plan, "Count");
+        forgeField = AccessTools.Field(plan, "Forge");
+        var ctor = type.GetConstructor(new Type[]{typeof(Vector3), plan, typeof(int)});
+        if (ctor == null || countField == null || countField.FieldType != typeof(int) ||
+            forgeField == null || forgeField.FieldType != typeof(bool))
+        {
+            log.LogWarning("Incompatible FishRain; limit inactive.");
+            return;
+        }
+        patch.Patch(ctor, new HarmonyMethod(typeof(MundoFish), "LimitRain"),
+            new HarmonyMethod(typeof(MundoFish), "RestorePlan"));
+        log.LogInfo("ThorFish delivery hook ready. Limit=20; pool=legendary.");
     }
     private static bool EnabledHere()
     {

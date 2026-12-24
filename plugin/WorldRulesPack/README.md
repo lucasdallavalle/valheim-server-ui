@@ -42,3 +42,11 @@ MundoFish.dll é opcional e exclusivo do servidor dedicado. Depende da versão p
 Ao terminar cada chamada de Render, o plugin transfere apenas os novos peixes temporários ainda sob controle do servidor para o participante pronto mais próximo que simula a área. Também solicita o envio imediato dessas entidades. Não cria novos itens nem altera a oferta, as chances, o tempo ou a limpeza original. Objetos temporários sem jogador próximo continuam sujeitos à limpeza do jogo. A proteção depende do contrato interno do agente. Revalide o método e o campo ao atualizar o agente.
 
 O teste sintético confere seleção do dono, ausência de jogadores, escopo de mundo e exclusão de entidades antigas e persistentes. Para validar em partida, observe a próxima chuva e consulte o resumo ThorFish no LogOutput.log. tracked indica entidades registradas, queued conta as solicitações de envio, skipped indica transferências ignoradas e presentBeforeCleanup conta objetos ainda válidos antes da limpeza. Esses números sozinhos não confirmam renderização ou coleta no cliente.
+
+### Quantidade e espécies na versão 1.1.0
+
+O servidor usa a quantidade planejada pelo agente e divide por 10, arredondando para cima, com teto de 20 por evento. Exemplos incluem 35 → 4, 60 → 6, 150 → 15 e 200 → 20. A regra vale para oferendas, forja, chefes e acionamentos manuais. O painel ainda mostra os valores de entrada do agente.
+
+Durante a criação de ThorFish, o plugin usa temporariamente a seleção lendária de FishRain.Draw e restaura o plano depois do sorteio. O agente atual usa Fish4_cave, Fish9, Fish12, Fish11 e Fish10, com qualidade sorteada de 3 a 5 sujeita ao máximo da espécie. O bioma selecionado não limita essa lista. A duração e a limpeza do evento não mudam.
+
+Confirme "Limit=20; pool=legendary" no início e "ThorFish planned=" no próximo evento. Se a versão do agente mudar, confira se a lista lendária continua igual. Para testar o sorteio real localmente, compile tests/CheckDraw.cs com o mesmo csc do Build.ps1 e execute o binário passando os caminhos de ValheimUI.Agent.dll e build/server/FishTest.exe, nessa ordem. Use a cópia local do agente confiável do servidor e mantenha as DLLs fora do Git.

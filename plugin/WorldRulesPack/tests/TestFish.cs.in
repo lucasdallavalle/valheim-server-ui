@@ -58,9 +58,27 @@ class ZNet {
  public List<ZNetPeer> peers=new List<ZNetPeer>();
  public List<ZNetPeer> GetPeers(){return peers;}
 }
+class Plan { public int Count; public bool Forge; }
 class TestFish {
  static void Main(){
   const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+  var plugin=typeof(MundoFish);
+  plugin.GetField("countField",flags).SetValue(null,typeof(Plan).GetField("Count"));
+  plugin.GetField("forgeField",flags).SetValue(null,typeof(Plan).GetField("Forge"));
+  plugin.GetField("log",flags).SetValue(null,new BepInEx.Logging.ManualLogSource());
+  var limit=plugin.GetMethod("LimitRain",flags);
+  var restore=plugin.GetMethod("RestorePlan",flags);
+  int[] counts={0,1,5,10,11,20,30,35,60,75,100,150,200,201,int.MaxValue};
+  int[] targets={0,1,1,1,2,2,3,4,6,8,10,15,20,20,20};
+  for(int j=0;j<counts.Length;j++){
+   var plan=new Plan{Count=counts[j],Forge=j%2==0};
+   object[] input={plan,null};
+   limit.Invoke(null,input);
+   if(!plan.Forge || plan.Count!=targets[j])throw new Exception("Unexpected fish plan");
+   restore.Invoke(null,input);
+   if(plan.Count!=counts[j] || plan.Forge!=(j%2==0))throw new Exception("Plan not restored");
+  }
+  Console.WriteLine("15 rain limits and restoration passed");
   var before=typeof(MundoFish).GetMethod("Before",flags);
   var after=typeof(MundoFish).GetMethod("After",flags);
   var man=ZDOMan.instance;
