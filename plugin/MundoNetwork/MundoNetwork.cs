@@ -1,0 +1,237 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Collections.Generic;
+using System.Threading;
+using BepInEx;
+using HarmonyLib;
+using Newtonsoft.Json;
+using Steamworks;
+using UnityEngine;
+using Peer = ZDOMan.ZDOPeer;
+
+namespace MundoNetwork {
+[BepInPlugin("local.mundonetwork.server","MundoNetwork","1.0.0")]
+public sealed class Network : BaseUnityPlugin {
+    const string Build="2bfd70a8-21e9-4fd5-899c-1519ab82ec2f";
+    const string Root="/var/lib/valheim/instances/lab-vanilla/network/";
+    static readonly FieldInfo Handle=AccessTools.Field(typeof(ZSteamSocket),"m_con");
+    static readonly Dictionary<ZNetPeer,Stats> stats=new Dictionary<ZNetPeer,Stats>();
+    static Settings cfg=new Settings();
+    static bool active,pressure;
+    static int paced, promoted, cleanups;
+    static float deferred=-1, watchUntil, cleanPeak;
+    static long lastClean;
+    static string fault="";
+    static int busy,lastRevision;
+    Harmony harmony;
+    float start,peak,next;
+    static long Now {get{return DateTimeOffset.UtcNow.ToUnixTimeSeconds();}}
+    sealed class Stats {
+        internal float counted=-5;
+        internal int before,planned;
+        public int attempts,batches,blocked,candidates,ownedNearby,backlog,queue,budget=Policy.Native;
+        public int? ping,pending,flight,rate,send,receive;
+        public double? delay,quality,remote,jitter;
+        public float gap;
+        internal float previous,lastSample=-1;
+        internal int? lastPing;
+        internal int allowance=Policy.Native;
+        internal bool valid;
+        internal void Sample(ZNetPeer p,float now) {
+            if(now-lastSample<.25f)return;
+            lastSample=now;
+            valid=false;
+            allowance=Policy.Native;
+            var socket=p.m_socket as ZSteamSocket;
+            if(socket==null || Handle==null)return;
+            var h=(HSteamNetConnection)Handle.GetValue(socket);
+            var status=new SteamNetConnectionRealTimeStatus_t();
+            var lane=new SteamNetConnectionRealTimeLaneStatus_t();
+            if(SteamGameServerNetworkingSockets.GetConnectionRealTimeStatus(h,ref status,0,ref lane)!=EResult.k_EResultOK)return;
+            valid=true;
+            ping=status.m_nPing>=0?(int?)status.m_nPing:null;
+            if(ping.HasValue && lastPing.HasValue)
+                jitter=(jitter??0)*.8+Math.Abs(ping.Value-lastPing.Value)*.2;
+            lastPing=ping;
+            pending=status.m_cbPendingReliable+status.m_cbPendingUnreliable;
+            flight=status.m_cbSentUnackedReliable;
+            long us=status.m_usecQueueTime.m_SteamNetworkingMicroseconds;
+            delay=us>=0?(double?)(us/1000.0):null;
+            rate=status.m_nSendRateBytesPerSecond;
+            send=(int)status.m_flOutBytesPerSec;
+            receive=(int)status.m_flInBytesPerSec;
+            quality=status.m_flConnectionQualityLocal>=0?(double?)(status.m_flConnectionQualityLocal*100):null;
+            remote=status.m_flConnectionQualityRemote>=0?(double?)(status.m_flConnectionQualityRemote*100):null;
+            allowance=Policy.Budget(cfg.adaptive,pending.Value,flight.Value,us,Math.Min(status.m_flConnectionQualityLocal,status.m_flConnectionQualityRemote));
+        }
+    }
+    void Awake(){
+        if(typeof(ZDOMan).Module.ModuleVersionId.ToString()!=Build){Logger.LogError("Unsupported game assembly");return;}
+        harmony=new Harmony("local.mundonetwork.server");
+        try {
+            Hook("SendZDOToPeers2","Schedule",null,null);
+            Hook("SendZDOs","Before","After","Limits");
+            Hook("CreateSyncList",null,"Prioritize",null);
+            harmony.Patch(AccessTools.Method(typeof(Game),"CollectResourcesCheckPeriodic"),prefix:Method("Periodic"));
+            harmony.Patch(AccessTools.Method(typeof(Game),"CollectResources"),postfix:Method("Collected"));
+            Logger.LogInfo("Hooks ready for dedicated 1.0.32");
+        } catch(Exception e){harmony.UnpatchSelf();harmony=null;Logger.LogError(e);}
+    }
+    static HarmonyMethod Method(string name){return name==null?null:new HarmonyMethod(typeof(Network),name);}
+    void Hook(string target,string pre,string post,string transpile){
+        harmony.Patch(AccessTools.Method(typeof(ZDOMan),target),Method(pre),Method(post),Method(transpile));
+    }
+    void OnDestroy(){active=false;if(harmony!=null)harmony.UnpatchSelf();}
+    static void Fail(Exception e){fault=e.GetType().Name+": "+e.Message;active=false;cfg=new Settings();}
+    static void Schedule(float dt,ref int ___m_nextSendPeer,ref float ___m_sendTimer,List<Peer> ___m_peers){
+        if(active && Policy.Pace(cfg.pace,___m_peers.Count,___m_nextSendPeer,___m_sendTimer,dt,pressure)){
+            // The native loop sends exactly one peer and advances its cursor.
+            ___m_nextSendPeer=0; ___m_sendTimer=-dt; paced++;
+        }
+    }
+    static Stats Entry(ZNetPeer p){
+        Stats s;
+        if(!stats.TryGetValue(p,out s)) stats[p]=s=new Stats();
+        return s;
+    }
+    static void Before(Peer peer,bool flush,int ___m_zdosSent){
+        if(!active || flush)return;
+        try {
+            var p=peer.m_peer;
+            var s=Entry(p);
+            float now=Time.realtimeSinceStartup;
+            s.before=___m_zdosSent;s.planned=0;
+            s.Sample(p,now);
+            s.budget=cfg.adaptive && !pressure?s.allowance:Policy.Native;
+            s.queue=p.m_socket.GetSendQueueSize();
+            if(s.queue>s.budget-2048)s.blocked++;
+            if(cfg.cadence){
+                s.attempts++;
+                if(s.previous>0)s.gap=Math.Max(s.gap,(now-s.previous)*1000);
+                s.previous=now;
+            }
+        }catch(Exception e){Fail(e);}
+    }
+    static void After(Peer peer,bool flush,bool __result,int ___m_zdosSent){
+        if(!active || flush || !__result)return;
+        Stats s;
+        if(stats.TryGetValue(peer.m_peer,out s)){
+            s.batches++;
+            s.backlog=Math.Max(s.backlog,s.planned-(___m_zdosSent-s.before));
+        }
+    }
+    public static int Limit(Peer peer,bool flush){
+        Stats s;
+        return active && cfg.adaptive && !flush && stats.TryGetValue(peer.m_peer,out s)?s.budget:Policy.Native;
+    }
+    static IEnumerable<CodeInstruction> Limits(IEnumerable<CodeInstruction> instructions){
+        int count=0;
+        foreach(var op in instructions){
+            if(op.opcode==OpCodes.Ldc_I4 && (int)op.operand==Policy.Native){
+                count++;
+                op.opcode=OpCodes.Ldarg_1;op.operand=null;
+                yield return op;
+                yield return new CodeInstruction(OpCodes.Ldarg_2);
+                yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(Network),"Limit"));
+            }else yield return op;
+        }
+        if(count!=2)throw new InvalidOperationException("Unexpected ZDO send budget");
+    }
+    static void Prioritize(Peer peer,List<ZDO> toSync,List<ZDO> ___m_tempSectorObjects){
+        if(!active)return;
+        try {
+            var s=Entry(peer.m_peer);
+            s.planned=toSync.Count;
+            s.candidates=Math.Max(s.candidates,toSync.Count);
+            if(Time.realtimeSinceStartup-s.counted>=5){
+                int count=0;
+                foreach(var obj in ___m_tempSectorObjects)if(obj.GetOwner()==peer.m_peer.m_uid)count++;
+                s.ownedNearby=count;
+                s.counted=Time.realtimeSinceStartup;
+            }
+            if(!cfg.priority || pressure || toSync.Count<2)return;
+            // Bounded promotion, no crossing native priority classes, forced sends or stale objects.
+            var pos=peer.m_peer.GetRefPos();
+            int end=Math.Min(96,toSync.Count);
+            for(int i=1;i<end;i++){
+                var a=toSync[i-1];var b=toSync[i];
+                if(a.Type!=b.Type || a.Type==ZDO.ObjectType.Terrain || a.Type==ZDO.ObjectType.Solid ||
+                   peer.m_forceSend.Contains(a.m_uid) || peer.m_forceSend.Contains(b.m_uid))continue;
+                Peer.PeerZDOInfo x,y;
+                if(!peer.m_zdos.TryGetValue(a.m_uid,out x) || !peer.m_zdos.TryGetValue(b.m_uid,out y))continue;
+                if(Time.time-x.m_syncTime>=.75f || a.OwnerRevision>x.m_ownerRevision)continue;
+                bool near=a.Type==ZDO.ObjectType.Prioritized && (a.GetPosition()-pos).sqrMagnitude>1024;
+                if(!Policy.Promote(near,b.OwnerRevision>y.m_ownerRevision,Time.time-y.m_syncTime,(b.GetPosition()-pos).sqrMagnitude))continue;
+                toSync[i-1]=b;toSync[i]=a;promoted++;i++;
+            }
+        }catch(Exception e){Fail(e);}
+    }
+    static long Memory(){
+        using(var p=System.Diagnostics.Process.GetCurrentProcess())return p.WorkingSet64/1048576;
+    }
+    static bool Periodic(DateTime ___m_lastCollectResources){
+        if(!active || !cfg.cleanup || (DateTime.Now-___m_lastCollectResources).TotalSeconds<=3599)return true;
+        try{
+            if(!Policy.Defer(true,ZNet.instance.GetPeers().Count,0,Memory()))return true;
+            if(deferred<0)deferred=Time.realtimeSinceStartup;
+            return false;
+        }catch(Exception e){Fail(e);return true;}
+    }
+    static void Collected(){
+        deferred=-1;
+        if(active){lastClean=Now;cleanups++;watchUntil=Time.realtimeSinceStartup+15;cleanPeak=0;}
+    }
+    void Update(){
+        if(harmony==null)return;
+        float now=Time.realtimeSinceStartup;
+        float ms=Time.unscaledDeltaTime*1000;
+        peak=Math.Max(peak,ms);
+        if(now<watchUntil)cleanPeak=Math.Max(cleanPeak,ms);
+        if(now<next)return;
+        next=now+2;
+        var net=ZNet.instance;
+        if(net==null || Game.instance==null || ZNet.World==null || !net.IsServer() || !net.IsDedicated() ||
+           net.GetWorldUID()!=World.Id || net.GetWorldName()!=World.Name){active=false;stats.Clear();return;}
+        try {
+            var desired=JsonConvert.DeserializeObject<Settings>(File.ReadAllText(Root+"settings.json"));
+            if(desired==null)throw new InvalidDataException();
+            if(desired.revision!=cfg.revision && (fault=="" || desired.revision>lastRevision)){
+                fault="";cfg=desired;lastRevision=desired.revision;
+            }
+            active=fault=="" && cfg.observe;
+            var peers=net.GetPeers();
+            long memory=Memory();
+            if(deferred>=0 && !Policy.Defer(active && cfg.cleanup,peers.Count,now-deferred,memory))
+                Game.instance.CollectResourcesCheckPeriodic();
+            foreach(var p in stats.Keys.ToArray())if(!peers.Contains(p))stats.Remove(p);
+            var rows=new List<object>();
+            pressure=peak>100;
+            if(active)foreach(var p in peers){
+                if(p==null || !p.IsReady() || p.m_socket==null)continue;
+                var s=Entry(p);
+                s.Sample(p,now);
+                if(!s.valid || s.delay>35 || s.pending>8192 || s.quality<95 || s.remote<95)pressure=true;
+                rows.Add(new {name=p.m_playerName,steam=s.valid?new{s.ping,s.pending,s.flight,s.delay,s.quality,s.remote,s.send,s.receive,s.rate,s.jitter}:null,
+                    s.ownedNearby,s.backlog,s.queue,s.budget,s.blocked,s.candidates,s.batches,s.attempts,s.gap});
+                s.backlog=s.attempts=s.batches=s.blocked=s.candidates=0;s.gap=0;
+            }
+            else stats.Clear();
+            var snapshot=new {at=Now,settings=cfg,active,fault,pressure,window=now-start,peak,memory,rows,
+                paced,promoted,cleanups,lastClean,cleanPeak,deferred=deferred<0?-1:now-deferred};
+            if(Interlocked.CompareExchange(ref busy,1,0)==0){
+                ThreadPool.QueueUserWorkItem(delegate {
+                    try{File.WriteAllText(Root+"live.tmp",JsonConvert.SerializeObject(snapshot));
+                        if(File.Exists(Root+"live.json")) File.Replace(Root+"live.tmp",Root+"live.json",null);
+                        else File.Move(Root+"live.tmp",Root+"live.json");}
+                    catch(Exception e){Logger.LogError(e.Message);}
+                    finally{Interlocked.Exchange(ref busy,0);}
+                });
+            }
+            peak=0;start=now;
+        }catch(Exception e){if(fault=="")Logger.LogError(e);Fail(e);}
+    }
+}
+}

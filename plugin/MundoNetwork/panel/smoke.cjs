@@ -1,0 +1,35 @@
+const {chromium}=require('playwright');
+(async()=>{
+const b=await chromium.launch({channel:"chrome",headless:true});
+try{
+ const p=await b.newPage({viewport:{width:1350,height:850}});
+ p.setDefaultTimeout(12000);
+ p.on("pageerror",e=>console.log(String(e).slice(0,155)))
+ let saved={revision:1,observe:true,cadence:true,pace:true,adaptive:true,priority:true,cleanup:true};
+ let user={id:1,username:"Example",display_name:"Tester",role:"admin",disabled:false};
+ const now=Math.floor(Date.now()/1000);
+ await p.route("**/api/**",r=>{
+ const path=new URL(r.request().url()).pathname;
+ const data={"/api/v1/auth/status":{needs_setup:false,local_login_enabled:true,app_version:"v1.21.3"},"/api/v1/auth/me":{user},"/api/v1/instances":{instances:[]}}[path]
+ return r.fulfill({status:data?200:404,json:data||{error:{message:"synthetic"}}})});
+ await p.route("**/mundo-network/state**",r=>{
+ if(r.request().method()==="PUT"){saved=r.request().postDataJSON();saved.revision++}
+ return r.fulfill({json:{admin:true,now,saved,live:{at:now,active:saved.observe,settings:saved,peak:34.3,memory:3000,window:2,paced:42,cleanups:0,promoted:16,deferred:-1,rows:[{name:"<b>Player</b>",batches:19,attempts:20,gap:120,queue:1200,budget:10240,steam:{ping:26,send:4000,receive:40000}}]},history:[{at:now-2,peak:30,queue:500,blocked:0},{at:now,peak:34,queue:1200,blocked:0}]}})
+ })
+ await p.route("https://example.invalid/",r=>r.fulfill({contentType:"text/html; charset=utf-8",body:'<nav class="mantine-AppShell-navbar"></nav><script defer src="/mundo-network/panel.js"></script>'}))
+ await p.route("**/panel.js",r=>r.fulfill({contentType:"text/javascript; charset=utf-8",path:require('path').join(__dirname,'panel.js')}))
+ await p.goto("https://example.invalid/",{waitUntil:"domcontentloaded"})
+
+ console.log(await p.locator("nav").evaluateAll(els=>els.map(e=>e.className)),(await p.locator("body").innerText()).slice(0,160));
+ await p.getByRole('button',{name:"Desempenho de rede"}).click()
+ await p.locator("#players").getByText('<b>Player</b>').waitFor();
+ await p.locator("#adaptive").uncheck();await p.locator("#save").click();
+ await p.locator("#status").filter({hasText:/Revisão 2/}).waitFor();
+ if(saved.adaptive || !saved.pace)throw Error("switch")
+ await p.setViewportSize({width:360,height:740});
+ console.log('dialog',await p.locator("dialog").evaluate(d=>[d.clientWidth,d.scrollWidth]));
+ await p.locator("#reset").click();await p.locator("#save").click()
+ await p.locator("#status").filter({hasText:/Modo nativo/}).waitFor()
+ if(Object.entries(saved).some(([k,v])=>k!=='revision'&&v))throw Error('reset');console.log('PASS',saved)
+}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,0 +1,91 @@
+# MundoNetwork
+
+Extensão do painel e plugin dedicado para Valheim 1.0.32, Steam, instância lab-vanilla.
+O módulo conserva o agente e o gerenciador existentes, inclusive os eventos locais.
+O diretório de dados é /var/lib/valheim/instances/lab-vanilla/network. O binário
+do jogo precisa corresponder ao hash de Build.ps1 e ao MVID de MundoNetwork.cs.
+O processo do jogo lê a configuração a cada dois segundos. Usuários logados
+podem ver o painel, somente administradores podem gravar. O painel valida
+a sessão com GET /api/v1/auth/me antes de cada consulta ou alteração.
+A aba Rede fica no topo da navegação lateral. A revisão salva pode ficar
+pendente quando o mundo estiver parado ou o plugin não confirmar a aplicação.
+
+## Controles
+
+- A telemetria usa SteamGameServerNetworkingSockets. As leituras são do lado
+  do servidor. Variação é a média exponencial da diferença absoluta de RTT
+  entre amostras (peso 0,2). Dados ausentes do Steam aparecem como traço.
+  O contador de objetos usa o conjunto próximo na montagem da lista nativa
+  em intervalos de pelo menos cinco segundos. Pode ficar defasado em bloqueios.
+- Frequência mostra oportunidades de envio por jogador e maior intervalo.
+  Lotes contam chamadas de SendZDOs que enviaram dados. Uma chamada pode
+  incluir vários objetos. Candidatos e adiados são máximos por janela, sem
+  contar novas alterações que a fila cheia impediu de enumerar.
+- Distribuição aproveita o frame de preparação do ciclo com pelo menos
+  duas conexões. Continua percorrendo um jogador por frame em ordem circular.
+  Um frame de 45 ms ou mais impede a antecipação nesse ciclo.
+- Orçamento mantém o limite de transporte do jogo. A compensação adiciona
+  até 4096 B de dados em trânsito aos 10240 B de referência somente com
+  qualidade dos dois lados de pelo menos 98%, espera até 15 ms e até 2048 B
+  pendentes. Não há compressão ou troca de protocolo.
+- Prioridade permite trocas adjacentes nos primeiros 96 candidatos de mesma
+  classe em caso de revisão de dono ou objeto prioritário próximo. Preserva
+  objetos forçados, ainda desconhecidos e esperas de pelo menos 750 ms.
+  Não altera a propriedade dos objetos nem a ordem dos RPCs de combate.
+- Limpeza adia apenas a verificação periódica com jogadores conectados.
+  Ao esvaziar, atingir 8 GiB residentes, desativar a função ou transcorrerem
+  cinco minutos, repete a verificação nativa na próxima leitura. Outras
+  limpezas permanecem nativas. O pico medido nos 15 segundos seguintes
+  inclui outras atividades e não indica sozinho o tempo bloqueado.
+
+A proteção evita a antecipação e o orçamento ampliado e pausa a priorização
+na janela seguinte a frame acima de 100 ms, conexão sem amostra válida,
+espera acima de 35 ms, mais de 8 KiB pendentes ou qualidade abaixo de 95%.
+O modo nativo desliga os ajustes e as medições por jogador. Os hooks continuam
+instalados para permitir reativação. Falha interna registrada suspende os ajustes
+até nova revisão ou nova partida. O painel exibe falha ou ausência de sinal.
+
+## Compilação e implantação
+
+1. No Windows, executar Build.ps1 com -Managed apontando ao Managed do servidor,
+   -Core ao diretório com BepInEx.dll e 0Harmony.dll, -WorldUid e -WorldName
+   do mundo alvo. Requer csc do Framework 4, Go conforme go.mod e referências
+   Mono originais. O identificador do mundo fica no build privado.
+   Os testes de política e do serviço rodam no build. O teste adicional
+   node panel/smoke.cjs usa Playwright e Chrome com respostas sintéticas.
+2. Fazer uma cópia privada do mundo salvo. Instalar build/MundoNetwork.dll
+   em server/BepInEx/plugins/Local-MundoNetwork. Criar network com dono
+   valheim e permissão 0750. Apenas na instalação inicial copiar settings.json
+   para essa pasta com dono valheim e modo 0600. Preservar revisões em upgrades.
+3. Instalar build/network-panel em /usr/local/lib/mundonetwork/network-panel
+   e a unidade em /etc/systemd/system. Executar systemctl daemon-reload e
+   systemctl enable --now network-panel. A porta 18086 escuta só em loopback.
+   Gerar o YAML substituindo @HOST@ pelo domínio do painel no template e
+   instalar no diretório de rotas dinâmicas do Traefik. Requer serviço
+   valheim, entrypoint websecure e resolver letsencrypt. O shell HTML público
+   recebe o script na mesma origem. As APIs originais continuam no gerenciador.
+   O serviço de contingência para o HTML é o painel original.
+4. Antes de reiniciar apenas valheim@lab-vanilla, conferir o mundo esperado,
+   status pronto, amostra recente, listas players e performance.players vazias.
+   Se alguma verificação falhar, aguardar. Conferir o log, o status do agente
+   e network/live.json. O horário deve avançar e a revisão deve coincidir.
+   Uma resposta 401 sem sessão em /mundo-network/state é esperada.
+
+## Validação e reversão
+
+Comparar períodos da mesma duração, com jogadores e atividades equivalentes.
+Começar com telemetria e frequência, habilitar uma mudança de cada vez.
+Verificar coleta simultânea, transferências de baú, combate, parry, portal
+e desconexão. Interromper a experiência se houver duplicação, perda,
+dessincronização ou aumento persistente do atraso. O histórico mantém até
+900 amostras agregadas de cerca de dois segundos, sem nomes, com gravação
+periódica e janela visível de 30 minutos. P95 e P99 usam os piores valores
+por amostra com jogadores na revisão selecionada. São métricas de transporte,
+não de latência de combate. Medir também os tempos das ações na partida.
+
+Para suspender tudo, escolher Modo nativo e Salvar alterações. Em contingência,
+substituir atomicamente settings.json com todos os booleanos falsos e uma
+revisão maior. Para remover a extensão, retirar a rota dinâmica, desativar
+network-panel, retirar a DLL do diretório de plugins e reiniciar o jogo
+quando vazio. As configurações e o histórico ficam fora do Git. O repositório
+contém os valores iniciais e o código, sem cookies, tokens ou dados do mundo.
