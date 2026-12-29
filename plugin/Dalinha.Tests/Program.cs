@@ -356,8 +356,34 @@ Check(!roster[0].GetProperty("online").GetBoolean(),"retain offline participants
 net.peers.Add(peer); Tick();
 Check(roster[0].GetProperty("online").GetBoolean(),"online after reconnect");
 var cfg = EncounterSettings.Parse(EncounterSettings.Defaults);
-Check(cfg.RainChance(24)==0 && cfg.RainChance(25)==1000 && cfg.RainChance(50)==2500 &&
-      cfg.RainChance(100)==5000 && cfg.RainChance(200)==10000, "offering tiers");
+Check(cfg.MaxFish==200 && cfg.MaxSeconds==120,"v13 upgrade");
+foreach(var (weight,count,duration) in new[]{(1,5,15),(10,5,15),(11,10,20),(25,10,20),(26,20,30),(50,20,30),(51,35,40),(100,35,40),(101,50,50),(200,50,50),(201,75,60),(300,75,60),(301,100,75),(500,100,75),(501,150,90),(1000,150,90),(1001,200,120)})
+{
+    var rain = new FishRain();
+    rain.Add("forest",weight);
+    rain.Scale(cfg);
+    Check(rain.Count==count && rain.Seconds==duration,"rain tier "+weight);
+}
+var mix = new FishRain();
+mix.Add("meadows",100);
+mix.Add("mistlands",150,4);
+mix.Add("swamp",200,5);
+var catches=mix.Scale(cfg).Draw(new Random(1));
+Check(catches.Length==100 && mix.Seconds==75 && mix.Biome=="swamp","mixed rain");
+Check(Array.FindAll(catches,c=>c.Prefab=="Fish6" && c.Quality>=4).Length==44,"boss quality and weight");
+Check(Array.FindAll(catches,c=>(c.Prefab=="Fish9"||c.Prefab=="Fish12") && c.Quality>=3).Length==34,"mistlands equipment quality");
+mix.Scale(EncounterSettings.Parse("16383,1,5,1,100,60,40,30,40,25"));
+Check(mix.Count==40 && mix.Seconds==25,"storm limits");
+Check(!agent.Execute("encounter",token,"fish:unknown").Ok,"invalid biome");
+Check(agent.Execute("encounter",token,"fish:mistlands").Ok,"manual biome");
+Tick(2);
+Check(ThorFish.Last.Biome=="mistlands" && ThorFish.Last.Count==60 && ThorFish.Last.Seconds==40,"manual settings");
+Check(Abort(),"cancel manual biome"); Tick();
+
+foreach(var (points,percent) in new[]{(0,0),(1,10),(10,10),(11,25),(25,25),(26,50),(50,50),(51,70),(75,70),(76,85),(100,85),(101,95),(150,95),(151,100),(200,100)})
+    Check(cfg.RainChance(points)==percent*100,"offering tier "+points);
+for(int grade=1;grade<=4;grade++) Check(FishRain.GearPoints(50,grade)==new[]{50,75,100,150}[grade-1],"blackmetal "+grade);
+Check(cfg.BossChance==100 && cfg.ForgeChance==50 && EncounterSettings.Parse(cfg.Csv).Csv==cfg.Csv,"v15 upgrade");
 Check(!agent.Configure("16384,1,5,1,100,60,40,30").Ok && !agent.Configure("16383,1,5,1,100,81,40,30").Ok, "invalid config");
 Check(agent.Configure("0,0,1,0,0,1,15,1").Ok && !Start() && !agent.Execute("encounter",token,"party").Ok, "disabled scenes");
 Check(!EncounterSettings.Load(5).Enabled("fish"),"settings persisted");
@@ -423,13 +449,36 @@ z.Alert=false;
 Tick(28);
 Check(ThorFish.Live==0,"wait after combat before rain");
 Tick(4);
-Check(ThorFish.Live==1,"guaranteed storm from large offering");
+Check(ThorFish.Live==1 && ThorFish.Last.Count==35 && ThorFish.Last.Biome=="forest","guaranteed storm from large offering");
 Tick(45);
 ThorOffering.Offer=200;
 Tick(5);
 Check(ThorFish.Live==0,"rain cooldown");
+var startBonusTests=Time.realtimeSinceStartup;
+agent.QueueVictory(new(101),"Bonemass",new(){11,12});
+agent.QueueVictory(new(101),"Bonemass",new(){11,12});
+Tick(10);
+Check(ThorFish.Live==0,"wait for dream");
+z.Bed=true; agent.WakeWinners(); z.Bed=false;
+Tick(8);
+Check(ThorFish.Live==0,"wait for movement");
+z.Pos+=Vector3.forward;
+Tick(4);
+Check(ThorFish.Live==0,"delay after movement");
+z.Alert=true; Tick(5);
+Check(ThorFish.Live==0,"combat delays feast");
+z.Alert=false; Tick(7);
+Check(ThorFish.Live==1 && ThorFish.Last.Victory && ThorFish.Last.Count==70,"victory independent of cooldown");
+Tick(60);
+Check(ThorFish.Live==0 && phase==Completed,"single victory");
+agent.QueueUpgrade(7);
+Tick(32);
+Check(ThorFish.Live==1 && ThorFish.Last.Forge && ThorFish.Last.Biome=="legendary","upgrade independent of offering cooldown");
+var legendary = ThorFish.Last.Draw(new Random(16));
+Check(legendary.Length==35 && Array.TrueForAll(legendary, c=> c.Quality is >=3 and <=5 && c.Prefab is "Fish4_cave" or "Fish9" or "Fish12" or "Fish11" or "Fish10"),"legendary pool");
+Tick(43);
 Check(agent.Configure("1,1,5,1,100,60,40,30").Ok,"manual only");
-Tick(920);
+Tick(920-(int)(Time.realtimeSinceStartup-startBonusTests));
 Check(phase==Completed,"never draw Dalinha");
 Check(agent.Configure("16,1,5,1,100,60,40,30").Ok,"party only");
 Tick(190); // 1195 seconds since joining, before the second roll.

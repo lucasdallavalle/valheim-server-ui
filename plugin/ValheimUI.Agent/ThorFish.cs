@@ -12,21 +12,23 @@ namespace ValheimUI.Agent
         private readonly List<ZDOID> spawned = new List<ZDOID>();
         private readonly Vector3 center;
         private readonly int count, seconds;
-        private readonly GameObject[] species;
+        private readonly Dictionary<string,GameObject> species;
+        private readonly FishRain.Catch[] catches;
         private int next;
         private bool disposed;
         private readonly System.Random random = new System.Random();
 
-        public ThorFish(Vector3 center, int count, int seconds)
+        public ThorFish(Vector3 center, FishRain plan, int seconds)
         {
             this.center = center;
-            this.count = Math.Max(0, count);
+            count = plan.Count;
+            catches = plan.Draw(random);
             this.seconds = Math.Max(1, seconds);
             species = ObjectDB.instance.m_items.Where(p => p && p.GetComponent<Fish>() &&
                 p.GetComponent<ItemDrop>() && p.GetComponent<ZNetView>() &&
                 p.GetComponent<ItemDrop>().m_itemData.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Fish &&
-                ZNetScene.instance.GetPrefab(p.name) == p).ToArray();
-            if (species.Length == 0) throw new InvalidOperationException("No networked fish available");
+                ZNetScene.instance.GetPrefab(p.name) == p).ToDictionary(p => p.name);
+            if (catches.Any(c => !species.ContainsKey(c.Prefab))) throw new InvalidOperationException("No networked fish available");
         }
 
         public void Render(float elapsed)
@@ -38,7 +40,8 @@ namespace ValheimUI.Agent
             int due = Math.Min(count, 1 + (int)(count * elapsed / window));
             for (; next < due; next++)
             {
-                var prefab = species[random.Next(species.Length)];
+                var choice = catches[next];
+                var prefab = species[choice.Prefab];
                 float angle = (float)(random.NextDouble() * 360);
                 var at = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward *
                     (2f + 13f * (float)Math.Sqrt(random.NextDouble()));
@@ -46,6 +49,8 @@ namespace ValheimUI.Agent
                 at.y += 10f + (float)random.NextDouble() * 5f;
                 var data = prefab.GetComponent<ItemDrop>().m_itemData.Clone();
                 data.m_dropPrefab = prefab;
+                data.m_quality = Math.Min(choice.Quality, Math.Max(1, data.m_shared.m_maxQuality));
+                data.m_customData[FishRain.Reward] = "fish";
                 var drop = ItemDrop.DropItem(data, 1, at, Quaternion.Euler(0, angle, 0));
                 var z = drop.GetComponent<ZNetView>().GetZDO();
                 if (z == null) continue;
@@ -68,7 +73,7 @@ namespace ValheimUI.Agent
             {
                 var z = ZDOMan.instance.GetZDO(id);
                 if (z == null || !z.IsValid() || z.Persistent) continue;
-                if (!species.Any(p => p && ZNetScene.instance.GetPrefabHash(p) == z.GetPrefab())) continue;
+                if (!species.Values.Any(p => p && ZNetScene.instance.GetPrefabHash(p) == z.GetPrefab())) continue;
                 var item = new ItemDrop.ItemData();
                 try { ItemDrop.LoadFromZDO(item, z); }
                 catch (Exception) { continue; }

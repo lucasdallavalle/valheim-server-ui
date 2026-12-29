@@ -241,6 +241,7 @@ namespace ValheimUI.Agent
                 var prefab = Prefab("MeadHasty");
                 var item = prefab.GetComponent<ItemDrop>().m_itemData.Clone();
                 item.m_dropPrefab = prefab;
+                item.m_customData[FishRain.Reward] = "gift";
                 ItemDrop.DropItem(item, 1, actor.GetPosition()-forward+Vector3.up, Quaternion.identity);
                 anchor = actor.GetPosition();
             }

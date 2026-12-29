@@ -8,7 +8,7 @@ namespace ValheimUI.Agent
     /// <summary>
     /// Points of interest read from the server's ZDO store: portals with their
     /// tags, ships, carts, tombstones, claimed beds, and the boss locations the
-    /// game itself marks on the map. One pass over the ZDO table every 30 s,
+    /// game itself marks on the map. Warm once, then scan only on demand (at most every 15 s),
     /// bucketing by prefab hash, so the cost is one dictionary walk regardless
     /// of how many kinds are tracked.
     /// </summary>
@@ -48,7 +48,12 @@ namespace ValheimUI.Agent
         private readonly Discoveries _discoveries;
         private static readonly int CartographyHash = StableHash("piece_cartographytable");
 
-        public string Json => _json;
+        // The HTTP worker only requests work. ZDO access stays on the game thread.
+        private volatile bool _requested = true;
+        public string Json
+        {
+            get { _requested = true; return _json; }
+        }
 
         public MapObjects(Exploration exploration, Discoveries discoveries)
         {
@@ -77,9 +82,11 @@ namespace ValheimUI.Agent
         /// <summary>Refreshes the object list when due. Main thread.</summary>
         public void Step()
         {
+            if (!_requested) return;
             var zdoman = ZDOMan.instance;
             if (zdoman == null) return;
             if (DateTime.UtcNow - _lastCompleted < _refreshEvery) return;
+            _requested = false;
             _lastCompleted = DateTime.UtcNow;
 
             var sb = new System.Text.StringBuilder(8192);
@@ -124,6 +131,7 @@ namespace ValheimUI.Agent
             catch (InvalidOperationException)
             {
                 // The table changed under us; try again next time.
+                _requested = true;
                 _lastCompleted = DateTime.UtcNow - _refreshEvery + TimeSpan.FromSeconds(2);
                 return;
             }

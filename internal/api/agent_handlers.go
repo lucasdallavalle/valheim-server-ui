@@ -19,6 +19,20 @@ func registerAgentRoutes(r chi.Router, d *Deps) {
 	guard := requireService(func() bool { return d.Agent != nil }, "agent service not configured")
 	modsGuard := requireService(func() bool { return d.Mods != nil }, "mods service not configured")
 
+	r.With(RequireRole(domain.RoleAdmin), guard).Get("/instances/{instanceId}/agent/performance", func(w http.ResponseWriter, r *http.Request) {
+		id, err := InstanceID(r)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		perf, err := d.Agent.Performance(r.Context(), id)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		WriteJSON(w, http.StatusOK, perf)
+	})
 	r.With(RequireRole(domain.RoleViewer), guard).
 		Get("/instances/{instanceId}/agent", getAgentHandler(d))
 	r.With(RequireRole(domain.RoleOperator), guard).

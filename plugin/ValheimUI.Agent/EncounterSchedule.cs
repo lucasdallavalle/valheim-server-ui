@@ -16,6 +16,8 @@ namespace ValheimUI.Agent
             internal float DeerUntil { get; set; }
             internal long Player;
             internal string Key;
+            internal FishRain Offer, Upgrade;
+            internal float UpgradeUntil;
         }
 
         private readonly Dictionary<Session, History> history = new Dictionary<Session, History>();
@@ -33,6 +35,8 @@ namespace ValheimUI.Agent
         private void ResetEncounters()
         {
             history.Clear();
+            feasts.Clear();
+            victories.Clear();
             cooldowns.Clear();
             offerings.Dispose();
             nextScan = rainReady = 0;
@@ -63,6 +67,18 @@ namespace ValheimUI.Agent
             }
         }
 
+        internal void QueueUpgrade(long uid)
+        {
+            if (!settings.Auto || !settings.Enabled("fish") || settings.ForgeChance == 0) return;
+            var s = sessions.FirstOrDefault(x => x.Peer.m_uid == uid);
+            float now = Time.realtimeSinceStartup;
+            if (s == null || !history.TryGetValue(s, out var h) || h.UpgradeUntil > now ||
+                dice.Next(100) >= settings.ForgeChance) return;
+            h.Upgrade = new FishRain { Forge=true, Biome="legendary", Count=35, Seconds=40, Intensity=2 };
+            h.UpgradeUntil = now + 120;
+            h.ClearSince = now;
+        }
+
         private void UpdateEncounters(float now)
         {
             if (now < nextScan) return;
@@ -79,25 +95,43 @@ namespace ValheimUI.Agent
                     history[s] = h;
                     ImportMarker(h.Key, s.Peer.m_playerName);
                 }
+                if (!settings.Auto || !settings.Enabled("fish") || settings.ForgeChance == 0) h.UpgradeUntil = 0;
+                if (!settings.Auto || !settings.Enabled("fish") || settings.FishChance == 0) h.RainUntil = 0;
+                // Only track a 30-second safe window when a draw or queued rain can use it.
+                if (now >= h.UpgradeUntil && now >= h.RainUntil && now < h.NextRoll - 31) continue;
                 if (!settings.Auto || Dead(z) || Attached(z) || z.GetPosition().y > 3000 || !AreaClear(z, 30))
                     h.ClearSince = now;
             }
-            offerings.Tick(now, settings, (uid, value) =>
+            offerings.Tick(now, settings, (uid, offer) =>
             {
                 if (!settings.Auto || !settings.Enabled("fish") || now < rainReady ||
-                    dice.Next(10000) >= settings.RainChance(value)) return;
+                    dice.Next(10000) >= settings.RainChance(offer.Points)) return;
                 var s = sessions.FirstOrDefault(x => x.Peer.m_uid == uid);
-                if (s != null && history.TryGetValue(s, out var h)) h.RainUntil = now + 120;
+                if (s != null && history.TryGetValue(s, out var h) && h.RainUntil <= now)
+                {
+                    h.ClearSince = now;
+                    h.Offer = offer;
+                    h.RainUntil = now + 120;
+                }
             });
+            if (StartFeast(now)) return;
             if (!settings.Auto || Active(phase) || phase == Recovery) return;
             foreach (var pair in history)
             {
                 var s = pair.Key;
                 var h = pair.Value;
                 if (now - h.ClearSince < 30 || s.Token == null) continue;
+                if (now < h.UpgradeUntil && settings.Enabled("fish"))
+                {
+                    if (!Execute("encounter", s.Token, "fish").Ok) continue;
+                    rain = h.Upgrade;
+                    h.UpgradeUntil = 0;
+                    return;
+                }
                 if (now < h.RainUntil && now >= rainReady && settings.Enabled("fish"))
                 {
                     if (!Execute("encounter", s.Token, "fish").Ok) continue;
+                    rain = h.Offer.Scale(settings);
                     rainReady = now + settings.Cooldown * 60;
                     foreach (var item in history.Values) item.RainUntil = 0;
                     return;

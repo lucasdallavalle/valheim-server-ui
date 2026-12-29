@@ -1,6 +1,6 @@
 # A Ascensão de Dalinha
 
-Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão 3ff371b-eventos.13 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A extensão roda integralmente no servidor. Os jogadores não instalam arquivos adicionais para ela. Outros mods do mundo continuam com os próprios requisitos.
+Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão be0c4a3-eventos.17 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A extensão roda integralmente no servidor. Os jogadores não instalam arquivos adicionais para ela. Outros mods do mundo continuam com os próprios requisitos.
 
 ## Eventos
 
@@ -24,7 +24,7 @@ O sorteio começa após 15 minutos de sessão, com 8% de chance a cada cinco min
 | A Paternidade | Vinte pintinhos seguem o jogador por um minuto. |
 | O Encontro | Um urso e dois bigodudos. |
 | A Inspeção da Prefeitura | Perto de construções de jogadores. Três Dvergr fiscalizam a obra. |
-| Chuva de Peixes | Oferenda confirmada no Obliterador ou disparo manual. |
+| Chuva de Peixes | Obliterador, Forja de Potencial, vitória de grupo ou disparo manual. |
 
 O agente só atribui um abate quando recebe o estado de morte com um único atacante identificável. O abate habilita o sorteio por seis minutos. Abates compartilhados ou dados incompletos podem impedir esses encontros.
 
@@ -43,13 +43,67 @@ Uma nova convocação ou um cancelamento sem decisão preserva o último estado.
 
 O carvão normal permanece no Obliterador. O agente tenta deixar a diferença ao lado da máquina depois que o inventário resultante confirma a conversão. O padrão multiplica o rendimento comum por cinco. Troféus comuns, raros e de chefes reconhecidos valem 5, 15 e 50. Equipamentos de bronze, ferro, prata, metal negro, Mistlands e Ashlands valem 15, 25, 40, 50, 75 e 100, conforme os materiais reconhecidos na receita. Cada melhoria acrescenta 25% do valor base com arredondamento para baixo. Para voltar ao rendimento original, selecione multiplicador 1 e desative o bônus especial.
 
-Oferendas com carvão, inventários inconsistentes e valores acima de 5.000 ficam sem bônus. Aguarde a conversão perto da máquina sem abri-la imediatamente. Se a sincronização, a presença do jogador ou a autoria da operação não puder ser confirmada, o agente pode pular a recompensa.
+Oferendas que incluam carvão, peixes ou recompensas marcadas pelo agente, inventários inconsistentes e valores acima de 5.000 ficam sem bônus. Aguarde a conversão perto da máquina sem abri-la imediatamente. Se a sincronização, a presença do jogador ou a autoria da operação não puder ser confirmada, o agente pode pular a recompensa.
 
-A partir de 25, 50, 100 ou 200 carvões de valor total, a chuva tem chance de 10%, 25%, 50% ou 100%, respectivamente, ajustável no painel. Com os automáticos ativos, aguarda uma janela segura por até dois minutos. O intervalo padrão entre chuvas automáticas é de 30 minutos por mundo. O padrão é de 60 peixes em 40 segundos. O aviso aparece aos 8 segundos e a queda começa aos 10. O agente remove os objetos temporários não coletados ao terminar ou cancelar. A escuridão depende dos ambientes disponíveis no bioma, das incursões e do cliente.
+A chance de chuva depende dos pontos oferecidos. O cálculo do carvão continua separado. A conversão nativa ainda precisa ser confirmada pelo inventário sincronizado. O agente registra os pontos e a chance base ajustada para as conversões reconhecidas. O intervalo padrão entre chuvas do Obliterador é de 30 minutos por mundo. O agente aguarda 30 segundos sem perigo por até dois minutos.
+
+| Pontos | 1–10 | 11–25 | 26–50 | 51–75 | 76–100 | 101–150 | 151+ |
+|---|---|---|---|---|---|---|---|
+| Chance | 10% | 25% | 50% | 70% | 85% | 95% | 100% |
+
+Equipamentos de níveis 1, 2, 3 e 4 multiplicam seus pontos por 1, 1,5, 2 e 3, com arredondamento para baixo por unidade. Uma espada de metal negro nível 4 rende 150 pontos, 95% de chance e, se sorteada, 50 peixes em 50 segundos.
+
+O peso da oferta determina o tamanho da chuva sorteada. Cada unidade comum pesa 1 e cada material refinado reconhecido pesa 3. Troféus comuns, raros e de chefe pesam 5, 15 e 200. Equipamentos de bronze, ferro, prata, metal negro, Mistlands e Ashlands pesam respectivamente 20, 30, 40, 50, 75 e 100. Esses pesos independem do bônus de carvão.
+
+| Peso total | Peixes | Segundos |
+|---|---:|---:|
+| 1–10 | 5 | 15 |
+| 11–25 | 10 | 20 |
+| 26–50 | 20 | 30 |
+| 51–100 | 35 | 40 |
+| 101–200 | 50 | 50 |
+| 201–300 | 75 | 60 |
+| 301–500 | 100 | 75 |
+| 501–1000 | 150 | 90 |
+| Acima de 1000 | 200 | 120 |
+
+Os biomas recebem cotas proporcionais ao peso, arredondadas para peixes inteiros. Sem identificação pelo item ou pela receita, o agente usa Prados. Equipamentos de níveis 1 a 4 produzem peixes de qualidade 1–2, 1–3, 2–4 e 3–5, respectivamente. Troféus de chefe produzem qualidade 4–5. O efeito da tempestade cresce por faixa e depende do ambiente e do cliente. Acima de 1000 pontos aparece “THOR ACEITA SEU GRANDIOSO SACRIFÍCIO!”.
+
+Em Eventos → Chuva de Peixes, selecione um bioma ou todos e escolha o jogador. O disparo manual usa 60 peixes em 40 segundos por padrão, mesmo fora do bioma selecionado. Em Configurar eventos, ajuste separadamente quantidade e duração manuais e os dois limites automáticos. Configurações antigas de oito campos recebem os limites de 200 peixes e 120 segundos. Atualize painel e agente juntos.
+
+Para testar, escolha Mistlands em uma área segura e inicie o evento. Confira se caem apenas Anglerfish e Pufferfish. Recolha alguns e deixe outros no chão. Ao final ou cancelamento, os recolhidos devem permanecer no inventário e os demais devem desaparecer.
+
+## Forja de Potencial e comemorações
+
+Em Eventos → Configurar eventos, use zero para desabilitar cada origem. Os dois últimos campos do CSV são as chances de chefe e forja, em porcentagem. Arquivos de oito e dez campos continuam aceitos. O modo manual independe dos sorteios. Os eventos automáticos e a Chuva de Peixes precisam estar ativos para os três gatilhos.
+
+A Forja de Potencial tem 50% de chance por sucesso observado. O agente verifica o efeito exclusivo, o dono e uma estação a até dez metros. O efeito não revela o equipamento. A chuva lendária dura 40 segundos e sorteia 35 peixes de qualidade 3 a 5 entre Tetra, Anglerfish, Pufferfish, Magmafish e Northern Salmon, independentemente do bioma. Cada espécie tem o mesmo peso. Aguarda 30 segundos sem perigo por até dois minutos. Apenas uma bênção fica pendente por personagem de cada vez.
+
+Cada chefe reconhecido dá ao grupo uma chance única, de 100% por padrão. Após o sono do mundo, o agente aguarda o primeiro participante identificado sair da cama, andar pelo menos meio metro e passar cinco segundos sem perigo. A confirmação do fim do vídeo é local. A festa acontece perto do participante com trovão, fogos e peixes do bioma do chefe. Outros jogadores por perto podem recolher os peixes. A vitória pendente fica em memória por até seis horas ou até reiniciar o servidor. Falta de replicação dos atacantes ou do efeito pode impedir o reconhecimento.
+
+| Chefe | Peixes | Segundos |
+|---|---:|---:|
+| Eikthyr | 30 | 30 |
+| Ancião | 50 | 40 |
+| Bonemass | 70 | 50 |
+| Moder | 90 | 60 |
+| Yagluth | 110 | 70 |
+| Rainha | 150 | 90 |
+| Fader | 200 | 120 |
+
+## Desempenho
+
+A aba Performance é exclusiva para administradores. O endpoint GET /api/v1/instances/{instanceId}/agent/performance fornece até 360 amostras em memória, normalmente uma a cada cinco segundos. O histórico reinicia com o painel. A janela de jogo termina no instante sampled_at e os percentuais de CPU usam o período entre leituras da VPS em /proc/stat. O primeiro ponto ainda não tem CPU. O agente mede intervalos entre atualizações da thread principal. Uma pausa significa um intervalo de pelo menos 100 ms. Isso inclui esperas do sistema, não mede o FPS dos clientes. O total do agente já inclui mapa e eventos. Mods externos são inventariados por nome e versão. Seus tempos individuais exigem uma análise isolada.
+
+O painel mostra a latência e as taxas em bytes por segundo quando o transporte as fornece. A contagem em torno de cada personagem inclui objetos de rede num raio de 30 m. Só a amostra mais recente mantém os dados individuais e a lista de mods. Os eventos comuns da API não levam telemetria privada. As últimas linhas do log fornecem até 12 salvamentos. Duração total de gravação e tempo de preparação não devem ser somados como travamento. A rotina de backup da VPS publica seu último resultado em /run/infra-vps-valheim-native.json. Sem essa integração, o painel indica indisponibilidade.
+
+O controle de exploração continua publicando mudanças em segundo plano. A imagem da névoa é codificada durante as consultas ao mapa e por até 30 segundos após a última visualização.
+
+O mapa faz uma leitura inicial dos objetos. Depois, apenas uma consulta agenda a próxima leitura, com intervalo mínimo de 15 segundos. A primeira resposta pode conter o último resultado. A máscara de exploração é codificada sob demanda e a exploração continua salva. A busca por inimigos para sorteios comuns começa na janela de segurança anterior ao sorteio. Eventos ativos mantêm as verificações.
 
 ## Regras ao vivo
 
-O painel envia mudanças de regras ao agente no mundo em execução. O agente solicita um salvamento. Outras mudanças ainda podem exigir reinício. O arquivo world-rules-in-save.json registra regras já aplicadas. Preserve o arquivo junto ao mundo correspondente. O pacote Eventos-Servidor-Linux-amd64-LiveRules-13.zip contém a versão integrada. Evite reinstalar o pacote anterior sem LiveRules.
+O painel envia mudanças de regras ao agente no mundo em execução. O agente solicita um salvamento. Outras mudanças ainda podem exigir reinício. O arquivo world-rules-in-save.json registra regras já aplicadas. Preserve o arquivo junto ao mundo correspondente. O pacote Eventos-Servidor-Linux-amd64-LiveRules-17.zip contém a versão integrada. Evite reinstalar o pacote anterior sem LiveRules.
 
 ## Instalação em uma cópia isolada
 
@@ -89,3 +143,17 @@ O servidor usa a sincronização nativa de ambiente de chefe e prioriza um event
 As aves e os dançarinos usam réplicas de rede temporárias e as chamas são partículas. Outros jogadores podem ver as figuras e encontrar colisões. O tamanho de até 8× depende de sincronização de escala pelo modelo Hen. Sem escala livre, o agente seleciona o maior tamanho permitido pelos níveis nativos. No servidor l-1.0.32 o nível 3 permite 1,2×. O último foguete usa amarelo quando o modelo branco não existe. Verifique os avisos Dalinha no log. O código não chama devcommands, não inicia uma invasão real e não modifica as opções de conquistas.
 
 Antes de usar no mundo principal, teste com dois jogadores. Confira a cor, chuva, trovões, mensagens privadas, escala, corações, tremor, retorno e remoção das figuras. Repita com cancelamento, desconexão, morte e reinício. Compare o inventário, posição, construções e salvamento. As verificações automatizadas simulam a fronteira com o jogo e a API do navegador. Não houve prova visual dentro de uma partida real.
+
+## Limpeza inteligente
+
+Em **Performance → Limpeza inteligente**, administradores podem consultar a prévia por material e o histórico das últimas 30 execuções. A rotina inicia em observação. A cada 15 minutos, o agente procura pilhas de madeira, pedra, resina e fragmentos de ossos. Conta mais de 24 horas de relógio desde a primeira observação da mesma pilha, inclusive entre reinícios. Posição, dados do item e instante de criação identificam a pilha. Duplicatas ambíguas perdem a contagem.
+
+A conferência exclui equipamentos, demais materiais, criaturas, peças, túmulos e itens personalizados. Protege até 50 m de estruturas identificadas e até 100 m de jogadores. Uma prévia vale por cinco minutos e outra a substitui. Confirme a remoção manual de até 100 pilhas ou ative separadamente a rotina automática, que só opera com o servidor vazio em intervalos de pelo menos seis horas. Cada pilha passa por nova conferência antes da remoção. Desligar a rotina interrompe o restante do lote automático. Consulte o histórico após alguns segundos. O agente guarda tempos, ativação e histórico por mundo em BepInEx/config/valheimui-agent/cleanup-<uid>/.
+
+Para testar em mundo simulado, execute `dotnet run --project plugin/Cleanup.Tests -c Release`.
+
+## Configurações dos mods
+
+Na aba **Mods**, operadores e administradores podem buscar arquivos da pasta BepInEx/config pelo nome ou abrir **Configurar** em um mod associado. A associação por nome é aproximada. Confira o arquivo no título antes de salvar. Arquivos sem associação continuam disponíveis na busca. O formulário aceita busca por seção, chave e descrição. O modo Raw permite editar texto. Salve ou descarte as alterações antes de trocar de modo.
+
+Salvar altera o arquivo do servidor. Respeite o aviso de reinício. Ajustes locais como a proteção de equipamentos do EquipmentAndQuickSlotsPlus 3.1.1 precisam ser conferidos também no perfil de cada jogador.

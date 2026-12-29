@@ -60,6 +60,7 @@ export function ScheduleModal({
       command: (v, values) => {
         if (values.kind !== 'command') return null
         if (!v.trim()) return 'Required'
+        if (/^cleanup_/i.test(v.trim())) return 'Configure a limpeza automática na aba Performance.'
         if (/^dalinha(_abort)?$/i.test(v.trim())) return 'Dalinha requires a live session and cannot be scheduled.'
         return null
       },

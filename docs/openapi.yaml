@@ -1211,6 +1211,19 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ModsOverview' }
+  /instances/{instanceId}/agent/performance:
+    parameters: [{ $ref: '#/components/parameters/instanceId' }]
+    get:
+      tags: [agent]
+      summary: Recent host and game performance samples
+      x-role: admin
+      responses:
+        '200':
+          description: Oldest first, details for the most recent sample only.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Performance' }
+
   /instances/{instanceId}/agent:
     parameters: [{ $ref: '#/components/parameters/instanceId' }]
     get:
@@ -1231,7 +1244,7 @@ paths:
     post:
       tags: [agent]
       summary: Run a command through the agent
-      description: Only administrators may send dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For encounter_config send only the settings CSV in message. The server agent runs the event without a client plugin. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
+      description: Only administrators may send cleanup commands or dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For manual fish rain use fish for all species or fish followed by a colon and one of meadows, forest, swamp, mountain, plains, mistlands, ashlands, ocean or deepnorth. Cleanup run and enable need the latest preview token as target. Preview and disable take no arguments. For encounter_config send only the settings CSV in message. The server agent runs the event without a client plugin. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
       x-role: operator
       requestBody:
         required: true
@@ -2788,7 +2801,7 @@ components:
           nullable: true
           items: { $ref: '#/components/schemas/DalinhaParticipant' }
         event: { type: string, description: Current or most recent encounter ID }
-        settings: { type: string, description: 'CSV of enabled mask, automatic flag, coal multiplier, gear flag, rain chance percentage, fish count, duration seconds and cooldown minutes' }
+        settings: { type: string, description: 'CSV of enabled mask, automatic flag, coal multiplier, gear flag, offering chance multiplier, manual count, manual duration seconds, offering cooldown minutes, optional offering count and duration limits, then optional boss and successful forge chances in percent' }
         run_id: { type: string, pattern: '^[0-9a-f]{32}$' }
         target_name: { type: string }
         detail: { type: string }
@@ -2818,6 +2831,64 @@ components:
         position: { $ref: '#/components/schemas/Vec3' }
         at: { type: string, format: date-time }
 
+    Performance:
+      type: object
+      required: [connected, samples, saves]
+      properties:
+        connected: { type: boolean }
+        samples: { type: array, items: { $ref: '#/components/schemas/PerfSample' } }
+        backup: { $ref: '#/components/schemas/BackupPerf' }
+        saves: { type: array, items: { $ref: '#/components/schemas/SavePerf' } }
+    PerfSample:
+      type: object
+      required: [at, online]
+      properties:
+        at: { type: string, format: date-time }
+        online: { type: integer }
+        game: { $ref: '#/components/schemas/GamePerf' }
+        cpu_pct: { type: number }
+        steal_pct: { type: number }
+        cores: { type: array, items: { type: number } }
+        ram_total_mb: { type: integer }
+        ram_used_mb: { type: integer }
+    GamePerf:
+      type: object
+      required: [sampled_at, window_s, frame_ms, peak_ms, hitches, agent_ms, events_ms, map_ms, objects, mods, players]
+      properties:
+        sampled_at: { type: string, format: date-time }
+        window_s: { type: number }
+        frame_ms: { type: number }
+        peak_ms: { type: number }
+        hitches: { type: integer }
+        agent_ms: { type: number }
+        events_ms: { type: number }
+        map_ms: { type: number }
+        objects: { type: integer }
+        mods: { type: array, items: { type: string } }
+        players: { type: array, items: { $ref: '#/components/schemas/PerfPlayer' } }
+    PerfPlayer:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        latency_ms: { type: integer }
+        nearby: { type: integer }
+        send_bps: { type: number }
+        recv_bps: { type: number }
+    SavePerf:
+      type: object
+      required: [at, duration_ms]
+      properties:
+        at: { type: string, format: date-time }
+        duration_ms: { type: integer }
+        prepare_ms: { type: integer }
+    BackupPerf:
+      type: object
+      required: [finished_at, duration_ms, result]
+      properties:
+        finished_at: { type: string, format: date-time }
+        duration_ms: { type: integer }
+        result: { type: string }
     AgentInfo:
       type: object
       required: [installed, update_available, enabled, connected]
@@ -2837,7 +2908,7 @@ components:
       type: object
       required: [command]
       properties:
-        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop, dalinha, dalinha_abort, encounter, encounter_config] }
+        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop, dalinha, dalinha_abort, encounter, encounter_config, cleanup_preview, cleanup_run, cleanup_enable, cleanup_disable] }
         target: { type: string, description: 'Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits.' }
         message: { type: string, maxLength: 200, description: Text shown to every player (broadcast, say) }
         style: { type: string, enum: [center, topleft], description: Where the broadcast appears on screen }
@@ -2953,6 +3024,36 @@ components:
         size: { type: integer, minimum: 256, maximum: 4096 }
         force: { type: boolean, description: Re-render even when a cached image exists }
 
+    CleanupReport:
+      type: object
+      required: [world, enabled, observed, eligible, items, history]
+      properties:
+        world: { type: string }
+        enabled: { type: boolean }
+        token: { type: string }
+        expires_at: { type: string, format: date-time }
+        observed: { type: integer }
+        eligible: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, stacks, units]
+            properties:
+              name: { type: string }
+              stacks: { type: integer }
+              units: { type: integer }
+        history:
+          type: array
+          items:
+            type: object
+            required: [at, source, removed, units, skipped]
+            properties:
+              at: { type: string, format: date-time }
+              source: { type: string }
+              removed: { type: integer }
+              units: { type: integer }
+              skipped: { type: integer }
     AgentCommandResult:
       type: object
       required: [ok, message]

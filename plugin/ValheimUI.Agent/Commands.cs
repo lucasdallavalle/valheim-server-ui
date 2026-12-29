@@ -35,7 +35,7 @@ namespace ValheimUI.Agent
     /// </summary>
     internal static class Commands
     {
-        public static readonly string[] Names = { "save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop", "worldrules", "dalinha", "dalinha_abort", "encounter", "encounter_config" };
+        public static readonly string[] Names = { "save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop", "worldrules", "dalinha", "dalinha_abort", "encounter", "encounter_config", "cleanup_preview", "cleanup_run", "cleanup_enable", "cleanup_disable" };
         private const int MaxTextLength = 200;
 
         public static CommandResult Execute(PendingCommand c)
@@ -50,6 +50,14 @@ namespace ValheimUI.Agent
             {
                 case "worldrules":
                     return WorldRules.Apply(znet, c.Args);
+                case "cleanup_preview":
+                case "cleanup_enable":
+                case "cleanup_disable":
+                case "cleanup_run":
+                    if (unchecked((uint)(Environment.TickCount - c.QueuedAt)) >= HttpApi.CommandTimeoutMs)
+                        return new CommandResult { Message = "Solicitação expirada." };
+                    TryTarget(c, out target);
+                    return AgentPlugin.Instance.Cleanup.Execute(c.Name, target);
                 case "encounter_config":
                     if (unchecked((uint)(Environment.TickCount - c.QueuedAt)) >= HttpApi.CommandTimeoutMs)
                         return new CommandResult { Message = "Configuração expirada." };

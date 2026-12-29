@@ -33,11 +33,11 @@ import { Dash, DataTable, EmptyState, SectionCard } from '../../ui'
 import type { DataTableColumn } from '../../ui'
 import { useModsOverview, useSetModEnabled, useUninstallMod, useUpdateMod } from './useMods'
 import { useConfigFiles } from './useModConfig'
-import { matchModConfigs } from './helpers'
+import { editorFiles, matchModConfigs } from './helpers'
 
 type ModStatusFilter = 'all' | 'enabled' | 'disabled'
 
-export function InstalledModsTable({ id, actions }: { id: string; actions?: ReactNode }) {
+export function InstalledModsTable({ id, actions, configure }: { id: string; actions?: ReactNode; configure: (name: string) => void }) {
   const { hasRole } = useAuth()
   const overview = useModsOverview(id)
   const { openJob } = useJobDrawer()
@@ -146,9 +146,15 @@ export function InstalledModsTable({ id, actions }: { id: string; actions?: Reac
                 </Anchor>
               )}
             </Group>
-            <Text size="xs" c="dimmed">
-              {mod.owner}
-            </Text>
+            <Group gap="xs">
+              <Text size="xs" c="dimmed">{mod.owner}</Text>
+              {canOperate && editorFiles(mod, configFiles.data ?? []).map((name, _, names) => (
+                <Anchor key={name} component="button" type="button" size="xs" fw={600}
+                  aria-label={`Configurar ${mod.name} · ${name}`} title={name} onClick={() => configure(name)}>
+                  {names.length === 1 ? 'Configurar' : name}
+                </Anchor>
+              ))}
+            </Group>
           </div>
         </Group>
       ),

@@ -50,6 +50,10 @@ const COMMAND_LABELS: Record<NonNullable<AgentCommandRequest['command']>, string
   dalinha: 'Convocação enviada',
   encounter: 'Evento solicitado',
   encounter_config: 'Configurações salvas',
+  cleanup_preview: 'Prévia atualizada',
+  cleanup_run: 'Limpeza solicitada',
+  cleanup_enable: 'Rotina ativada',
+  cleanup_disable: 'Rotina desativada',
   dalinha_abort: 'Pedido enviado ao servidor',
 }
 

@@ -159,6 +159,14 @@ namespace ValheimUI.Agent
             if (prefab) DalinhaStage.Spawn(prefab, point, Quaternion.identity, ids);
         }
 
+        public void Fireworks(Vector3 center)
+        {
+            int i = 0;
+            foreach (var color in new[] { "Red", "Yellow", "Blue", "Green" })
+                Cue(Effect("vfx_Firework_Rocket_" + color, "vfx_Firework_Rocket_Yellow"),
+                    center + Quaternion.Euler(0, i++ * 90, 0) * Vector3.forward * 5f + Vector3.up * 2f, quake);
+        }
+
         public bool Strike(Vector3 position)
         {
             if (disposed || !lightning) return false;
@@ -170,7 +178,7 @@ namespace ValheimUI.Agent
             return true;
         }
 
-        public void Render(float seconds, Vector3 position)
+        public void Render(float seconds, Vector3 position, int intensity = 3)
         {
             if (disposed || seconds <= previous) return;
             Project(seconds, position);
@@ -181,7 +189,7 @@ namespace ValheimUI.Agent
                 ClearSky();
                 anchor = position;
             }
-            if (seconds < 25f)
+            if (intensity >= 2 && seconds < 25f)
             {
                 if (fog.Count == 0) Cue(mist, anchor, fog);
                 if (fog.Count == 1 && seconds >= 2f) Cue(mist, anchor + Vector3.up * 1.4f, fog);
@@ -194,6 +202,7 @@ namespace ValheimUI.Agent
                 if (seconds >= clearBoltAt && bolt.Count != 0) DalinhaStage.Clear(bolt);
                 for (int i = 0; i < Strikes.Length; ++i)
                 {
+                    if (intensity < 2 && i % (intensity == 0 ? 4 : 2) != 0) continue;
                     float age = seconds - Strikes[i];
                     if (previous >= Strikes[i] || age < 0f || age > 2f) continue;
                     DalinhaStage.Clear(bolt);
@@ -206,7 +215,7 @@ namespace ValheimUI.Agent
             }
             else if (seconds >= 76f) ClearSky();
 
-            if (seconds >= 50f && seconds < 53f)
+            if (intensity == 3 && seconds >= 50f && seconds < 53f)
             {
                 if (previous < 50f)
                 {

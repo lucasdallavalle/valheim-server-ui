@@ -61,7 +61,7 @@ const ModSourceBundled ModSource = "bundled"
 var OperatorAgentCommands = []string{"save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop"}
 
 // AgentCommands also includes administrator actions tied to a live game session.
-var AgentCommands = slices.Concat(OperatorAgentCommands, []string{"dalinha", "dalinha_abort", "encounter", "encounter_config"})
+var AgentCommands = slices.Concat(OperatorAgentCommands, []string{"dalinha", "dalinha_abort", "encounter", "encounter_config", "cleanup_preview", "cleanup_run", "cleanup_enable", "cleanup_disable"})
 
 type Vec3 struct {
 	X float64 `json:"x"`
@@ -124,6 +124,7 @@ type DalinhaStatus struct {
 
 // AgentStatus is GET /v1/status as reported by the plugin.
 type AgentStatus struct {
+	Performance   *GamePerf      `json:"performance,omitempty"`
 	AgentVersion  string         `json:"agent_version"`
 	GameVersion   string         `json:"game_version,omitempty"`
 	UptimeSeconds float64        `json:"uptime_seconds"`
@@ -209,22 +210,26 @@ var dalinhaIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 func ValidateAgentCommand(req AgentCommandRequest) []FieldError {
 	var fields []FieldError
 	switch req.Command {
+	case "cleanup_preview", "cleanup_disable":
+		if req != (AgentCommandRequest{Command: req.Command}) {
+			fields = append(fields, FieldError{Field: "command", Message: "unexpected cleanup arguments"})
+		}
 	case "encounter_config":
 		if !validEncounterSettings(req.Message) || req != (AgentCommandRequest{Command: req.Command, Message: req.Message}) {
 			fields = append(fields, FieldError{Field: "message", Message: "invalid encounter settings"})
 		}
 	case "encounter":
-		if !slices.Contains(encounterIDs, req.Message) {
+		if !slices.Contains(encounterIDs, req.Message) && !slices.Contains(fishBiomes, req.Message) {
 			fields = append(fields, FieldError{Field: "message", Message: "unknown encounter"})
 		}
 		req.Message = ""
 		fallthrough
-	case "dalinha", "dalinha_abort":
+	case "dalinha", "dalinha_abort", "cleanup_run", "cleanup_enable":
 		if !dalinhaIDPattern.MatchString(req.Target) || req.Target == "00000000000000000000000000000000" {
 			fields = append(fields, FieldError{Field: "target", Message: "expected a nonzero session token or run id of 32 lowercase hex digits"})
 		}
 		if req != (AgentCommandRequest{Command: req.Command, Target: req.Target}) {
-			fields = append(fields, FieldError{Field: "command", Message: "only command and target are allowed for Dalinha"})
+			fields = append(fields, FieldError{Field: "command", Message: "only command and target are allowed here"})
 		}
 	case "kick", "ban", "unban":
 		if req.Target == "" || len(req.Target) > 64 {
@@ -464,15 +469,17 @@ type MapRenderRequest struct {
 	Force bool `json:"force,omitempty"`
 }
 
+var fishBiomes = []string{"fish:meadows", "fish:forest", "fish:swamp", "fish:mountain", "fish:plains", "fish:mistlands", "fish:ashlands", "fish:ocean", "fish:deepnorth"}
+
 var encounterIDs = []string{"revenge", "fenrir", "trial", "party", "watcher", "stranger", "rabbits", "deer", "seal", "chicks", "bear", "inspection", "fish"}
 
 func validEncounterSettings(raw string) bool {
-	if len(raw) > 40 {
+	if len(raw) > 48 {
 		return false
 	}
-	bounds := [][2]int{{0, 16383}, {0, 1}, {1, 10}, {0, 1}, {0, 100}, {1, 80}, {15, 90}, {1, 240}}
+	bounds := [][2]int{{0, 16383}, {0, 1}, {1, 10}, {0, 1}, {0, 100}, {1, 80}, {15, 90}, {1, 240}, {1, 200}, {15, 120}, {0, 100}, {0, 100}}
 	parts := strings.Split(raw, ",")
-	if len(parts) != len(bounds) {
+	if len(parts) != 8 && len(parts) != 10 && len(parts) != len(bounds) {
 		return false
 	}
 	for i, p := range parts {

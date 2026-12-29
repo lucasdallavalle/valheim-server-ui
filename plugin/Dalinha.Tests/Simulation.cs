@@ -64,9 +64,9 @@ public class ZDO
     public int GetPrefab() => Id;
     public Vector3 Velocity;
     public Vector3 Pos = new(500,35,90);
-    public bool Dead, Attached, Alert;
+    public bool Dead, Attached, Alert, Bed;
     public long GetLong(ZDOVars k,long fallback) => Id;
-    public bool GetBool(ZDOVars k) => (k==ZDOVars.s_dead && Dead) || (k==ZDOVars.s_alert && Alert);
+    public bool GetBool(ZDOVars k) => (k==ZDOVars.s_inBed && Bed) || (k==ZDOVars.s_dead && Dead) || (k==ZDOVars.s_alert && Alert);
     public float GetFloat(ZDOVars k,float fallback) => k == ZDOVars.s_health ? Health : fallback;
     public Vector3 GetPosition() => Pos;
     public Quaternion GetRotation() => Quaternion.Euler(0,40,0);
@@ -142,10 +142,11 @@ namespace ValheimUI.Agent
     {
         public static int Live;
         public static int Bolts;
+        public void Fireworks(Vector3 center) {}
         public bool Strike(Vector3 pos) { Bolts++; return true; }
         public DalinhaWeather() { Live++; }
         public void Transit(Vector3 p) {}
-        public void Render(float t, Vector3 p) {}
+        public void Render(float t, Vector3 p, int intensity = 3) {}
         public void Dispose() => Live--;
     }
     internal class DalinhaStage : IDisposable
@@ -178,9 +179,9 @@ namespace ValheimUI.Agent
     {
         public static int Offer;
         public void Dispose() {}
-        public void Tick(float now, EncounterSettings cfg, Action<long,int> apply)
+        public void Tick(float now, EncounterSettings cfg, Action<long,FishRain> apply)
         {
-            if (Offer > 0) apply(7,Offer);
+            if (Offer > 0) { var plan = new FishRain(); plan.Add("forest", 100); apply(7,plan); }
             Offer = 0;
         }
     }
@@ -195,7 +196,8 @@ namespace ValheimUI.Agent
     internal sealed class ThorFish : IDisposable
     {
         internal static int Live;
-        public ThorFish(Vector3 p,int n,int seconds) { Live++; }
+        public ThorFish(Vector3 p,FishRain plan,int seconds) { Live++; Last = plan; }
+        public static FishRain Last;
         public void Render(float t) {}
         public void Dispose() { Live--; }
     }

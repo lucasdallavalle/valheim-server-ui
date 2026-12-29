@@ -48,6 +48,7 @@ type SurvivalStore interface {
 }
 
 type state struct {
+	metrics         perfHistory
 	explored        *domain.ExploredInfo
 	connected       bool
 	lastSeen        time.Time
@@ -244,6 +245,10 @@ func (s *Service) poll(ctx context.Context, id string, port int, paths domain.In
 		s.setDisconnected(id, err.Error())
 		return
 	}
+	// Keep player metrics and mod details out of the viewer status and event bus.
+	game := st.Performance
+	st.Performance = nil
+	s.samplePerformance(id, st, game)
 	s.pollChat(ctx, id, c, st.UptimeSeconds)
 	s.pollSurvival(ctx, id, c, st)
 	// Fog state rides along so the map hears about new masks within a

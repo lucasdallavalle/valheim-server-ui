@@ -1,0 +1,29 @@
+http:
+  routers:
+    mundo-network:
+      entryPoints: [websecure]
+      rule: 'Host(`@HOST@`) && (Method(`GET`) && !PathPrefix(`/api`) && !PathPrefix(`/assets/`) && (Path(`/`) || HeaderRegexp(`Accept`, `text/html`)))'
+      priority: 105
+      service: network-shell
+      tls:
+        certResolver: letsencrypt
+    mundo-network-api:
+      entryPoints: [websecure]
+      rule: 'Host(`@HOST@`) && PathPrefix(`/mundo-network/`)'
+      priority: 110
+      service: mundo-network
+      tls:
+        certResolver: letsencrypt
+  services:
+    network-shell:
+      failover:
+        service: mundo-network
+        fallback: valheim
+    mundo-network:
+      loadBalancer:
+        healthCheck:
+          path: /mundo-network/panel.js
+          interval: 3s
+          timeout: 1s
+        servers:
+          - url: http://127.0.0.1:18086

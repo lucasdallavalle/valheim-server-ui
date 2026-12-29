@@ -89,6 +89,19 @@ func newAgentTestDeps(t *testing.T, role domain.Role) (*Deps, *agentFakeService)
 	return d, svc
 }
 
+func (f *agentFakeService) Performance(context.Context, string) (*domain.Performance, error) {
+	return &domain.Performance{}, nil
+}
+func TestPerformanceAdmin(t *testing.T) {
+	for role, want := range map[domain.Role]int{domain.RoleAdmin: 200, domain.RoleViewer: 403, domain.RoleOperator: 403} {
+		d, _ := newAgentTestDeps(t, role)
+		rec := httptest.NewRecorder()
+		NewRouter(d, nil).ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/instances/main/agent/performance", nil))
+		if rec.Code != want {
+			t.Fatalf("%s: %d", role, rec.Code)
+		}
+	}
+}
 func TestDalinhaCommands(t *testing.T) {
 	const token = "0123456789abcdef0123456789abcdef"
 	for _, tc := range []struct {
@@ -96,6 +109,14 @@ func TestDalinhaCommands(t *testing.T) {
 		command, target string
 		status          int
 	}{
+		{domain.RoleViewer, "cleanup_preview", "", http.StatusForbidden},
+		{domain.RoleOperator, "cleanup_disable", "", http.StatusForbidden},
+		{domain.RoleOperator, "cleanup_run", token, http.StatusForbidden},
+		{domain.RoleAdmin, "cleanup_enable", "", http.StatusUnprocessableEntity},
+		{domain.RoleAdmin, "cleanup_run", token, http.StatusOK},
+		{domain.RoleAdmin, "cleanup_preview", "", http.StatusOK},
+		{domain.RoleAdmin, "cleanup_disable", token, http.StatusUnprocessableEntity},
+		{domain.RoleAdmin, "cleanup_disable", "", http.StatusOK},
 		{domain.RoleViewer, "dalinha", token, http.StatusForbidden},
 		{domain.RoleOperator, "encounter", token, http.StatusForbidden},
 		{domain.RoleOperator, "encounter_config", "", http.StatusForbidden},

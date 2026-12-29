@@ -11,11 +11,9 @@ import {
   Box,
   Button,
   Code,
-  Grid,
+  Modal,
   Group,
-  NavLink,
   NumberInput,
-  ScrollArea,
   SegmentedControl,
   Select,
   Skeleton,
@@ -28,12 +26,11 @@ import {
 } from '@mantine/core'
 import { IconAlertTriangle, IconDeviceFloppy, IconFileText, IconRestore } from '@tabler/icons-react'
 import { useAuth } from '../../auth/useAuth'
-import { fmtAgo, fmtBytes } from '../../lib/format'
 import { useLeaveGuard } from '../../lib/useUnsavedChanges'
 import { ApiError } from '../../api/client'
 import type { ConfigEntry } from '../../api/types'
-import { EmptyState, SectionCard } from '../../ui'
-import { entryKey, isBooleanEntry, isClientSideSetting, isKeybindEntry, isNumericEntry } from './helpers'
+import { LoadError, EmptyState, SectionCard } from '../../ui'
+import { editorFiles, entryKey, isBooleanEntry, isClientSideSetting, isKeybindEntry, isNumericEntry } from './helpers'
 import { useConfigFiles, useModConfig, useSaveModConfig } from './useModConfig'
 import { useModsOverview } from './useMods'
 
@@ -41,56 +38,48 @@ type Mode = 'form' | 'raw'
 
 const EMPTY_ENTRIES: ConfigEntry[] = []
 
-export function ConfigEditor({ id }: { id: string }) {
+export function ConfigEditor({ id, selected, select }: {
+  id: string
+  selected: string | null
+  select: (name: string | null) => void
+}) {
   const { hasRole } = useAuth()
-  const readOnly = !hasRole('operator')
   const overview = useModsOverview(id)
-  const filesQuery = useConfigFiles(id)
-  const [explicitSelection, setExplicitSelection] = useState<string | undefined>()
-  // Default to the first file until the user picks one explicitly, without an
-  // effect: derive it during render instead of syncing state to state.
-  const selected = explicitSelection ?? filesQuery.data?.[0]?.name
-
+  const query = useConfigFiles(id)
+  const files = query.data ?? []
+  const canEdit = hasRole('operator')
+  const labels = new Map<string, string>()
+  for (const mod of overview.data?.mods ?? []) {
+    for (const name of editorFiles(mod, files)) labels.set(name, mod.name)
+  }
   if (!overview.data?.bepinex.installed) return null
 
   return (
-    <SectionCard title="Mod config files">
-      {filesQuery.isLoading ? (
-        <Skeleton height={160} />
-      ) : !filesQuery.data || filesQuery.data.length === 0 ? (
-        <EmptyState
-          icon={<IconFileText size={22} />}
-          title="No config files yet. They appear here once a mod with a BepInEx config is installed and has run at least once."
-        />
+    <SectionCard title="Configurações dos mods" actions={<Badge variant="light">{files.length} arquivos</Badge>}>
+      {query.isError ? (
+        <LoadError error={query.error} title="Não foi possível listar as configurações" onRetry={() => query.refetch()} />
+      ) : query.isLoading ? <Skeleton height={48} /> : !files.length ? (
+        <EmptyState icon={<IconFileText size={22} />} title="Nenhum arquivo disponível. Alguns mods só geram configurações após a primeira inicialização." />
       ) : (
-        <Grid>
-          <Grid.Col span={{ base: 12, sm: 3 }}>
-            <ScrollArea.Autosize mah={420}>
-              <Stack gap={2}>
-                {filesQuery.data.map((f) => (
-                  <NavLink
-                    key={f.name}
-                    label={f.name}
-                    description={`${fmtBytes(f.size_bytes)}, ${fmtAgo(f.modified_at)}`}
-                    active={f.name === selected}
-                    onClick={() => setExplicitSelection(f.name)}
-                    styles={{ label: { fontSize: 13, wordBreak: 'break-all' } }}
-                  />
-                ))}
-              </Stack>
-            </ScrollArea.Autosize>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, sm: 9 }}>
-            {/* Keyed by fileName so switching files remounts with fresh (non-dirty) local state. */}
-            {selected && <ConfigFileEditor key={selected} id={id} fileName={selected} readOnly={readOnly} />}
-          </Grid.Col>
-        </Grid>
+        <Stack gap="xs">
+          <Select searchable aria-label="Buscar mod ou arquivo" placeholder="Buscar mod ou arquivo de configuração"
+            leftSection={<IconFileText size={16} />} nothingFoundMessage="Nenhum arquivo encontrado"
+            value={selected} onChange={select} disabled={!canEdit}
+            data={files.map(f => ({ value: f.name, label: labels.has(f.name) ? labels.get(f.name) + ' · ' + f.name : f.name }))} />
+          <Text size="xs" c="dimmed">
+            {canEdit ? 'Escolha um arquivo para editar. Alguns mods exigem reinício ou ajustes no perfil de cada jogador.' :
+              'Apenas operadores e administradores podem abrir e editar configurações.'}
+          </Text>
+        </Stack>
       )}
+      {canEdit && selected && <ConfigFileEditor key={selected} id={id} fileName={selected} onClose={() => select(null)} />}
     </SectionCard>
   )
 }
 
-function ConfigFileEditor({ id, fileName, readOnly }: { id: string; fileName: string; readOnly: boolean }) {
+function ConfigFileEditor({ id, fileName, onClose }: { id: string; fileName: string; onClose: () => void }) {
+  const [search, setSearch] = useState('')
+  const term = search.trim().toLowerCase()
   const fileQuery = useModConfig(id, fileName)
   const overview = useModsOverview(id)
   const save = useSaveModConfig(id, fileName)
@@ -126,6 +115,7 @@ function ConfigFileEditor({ id, fileName, readOnly }: { id: string; fileName: st
     const server = group()
     const client = group()
     for (const e of entries) {
+      if (term && ![e.section, e.key, e.description].some(v => v?.toLowerCase().includes(term))) continue
       const g = isClientSideSetting(e) ? client : server
       if (!g.by.has(e.section)) {
         g.by.set(e.section, [])
@@ -141,14 +131,16 @@ function ConfigFileEditor({ id, fileName, readOnly }: { id: string; fileName: st
       clientSections: shapedClient,
       clientCount: shapedClient.reduce((n, sec) => n + sec.entries.length, 0),
     }
-  }, [entries])
+  }, [entries, term])
 
   const formDirty = Object.keys(pending).length > 0
   const rawDirty = rawDraft !== undefined && rawDraft !== fileQuery.data?.raw
   const dirty = effectiveMode === 'form' ? formDirty : rawDirty
-  useLeaveGuard(dirty && !readOnly)
+  const readOnly = save.isPending
+  useLeaveGuard(dirty)
 
   function setEntryValue(entry: ConfigEntry, value: string) {
+    if (entry.value === value) return resetEntry(entry)
     setPending((prev) => ({ ...prev, [entryKey(entry.section, entry.key)]: value }))
   }
 
@@ -166,7 +158,7 @@ function ConfigFileEditor({ id, fileName, readOnly }: { id: string; fileName: st
       entry={entry}
       value={pending[entryKey(entry.section, entry.key)]}
       onChange={(v) => setEntryValue(entry, v)}
-      onReset={() => resetEntry(entry)}
+      onReset={() => setEntryValue(entry, entry.default_value ?? entry.value)}
       readOnly={readOnly}
     />
   )
@@ -201,151 +193,166 @@ function ConfigFileEditor({ id, fileName, readOnly }: { id: string; fileName: st
     save.mutate({ values }, { onSuccess: () => setPending({}) })
   }
 
-  if (fileQuery.isLoading || !fileQuery.data) {
-    return <Skeleton height={200} />
+  function close() {
+    if (!save.isPending && (!dirty || window.confirm('Descartar alterações não salvas?'))) onClose()
   }
-
   return (
-    <Stack gap="sm">
-      <Group justify="space-between" wrap="wrap">
-        {isCfg ? (
-          <SegmentedControl
-            size="xs"
-            value={mode}
-            onChange={(v) => setMode(v as Mode)}
-            data={[
-              { label: 'Form', value: 'form' },
-              { label: 'Raw', value: 'raw' },
-            ]}
-          />
-        ) : (
-          <Badge size="xs" variant="light" color="gray">
-            {fileQuery.data.format === 'yaml' ? 'YAML' : 'JSON'}
-          </Badge>
-        )}
-        <Group gap="xs">
-          {dirty && (
-            <Badge color="straw" variant="light">
-              Unsaved changes
+    <Modal opened onClose={close} title={fileName} size="xl" closeOnClickOutside={false}>
+      {fileQuery.isError && !fileQuery.data ? (
+        <LoadError title="Não foi possível abrir o arquivo" error={fileQuery.error} onRetry={() => fileQuery.refetch()} />
+      ) : !fileQuery.data ? <Skeleton height={200} /> : (
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="wrap" pos="sticky" top="var(--modal-header-height, 60px)" bg="var(--mantine-color-body)" py="xs" style={{ zIndex: 2 }}>
+          {effectiveMode === 'form' && (
+            <TextInput aria-label="Buscar ajuste" placeholder="Buscar seção ou ajuste" size="xs" flex={1}
+              value={search} onChange={e => setSearch(e.currentTarget.value)} />
+          )}
+          {isCfg ? (
+            <SegmentedControl
+              size="xs"
+              disabled={dirty || save.isPending}
+              value={mode}
+              onChange={(v) => setMode(v as Mode)}
+              data={[
+                { label: 'Formulário', value: 'form' },
+                { label: 'Raw', value: 'raw' },
+              ]}
+            />
+          ) : (
+            <Badge size="xs" variant="light" color="gray">
+              {fileQuery.data.format === 'yaml' ? 'YAML' : 'JSON'}
             </Badge>
           )}
-          {!readOnly && (
+          <Group gap="xs">
+            {dirty && (
+              <Badge color="straw" variant="light">
+                Alterações pendentes
+              </Badge>
+            )}
             <Button
-              size="xs"
-              leftSection={<IconDeviceFloppy size={14} />}
-              disabled={!dirty}
-              loading={save.isPending}
-              onClick={handleSave}
-            >
-              Save
-            </Button>
-          )}
+                size="xs"
+                leftSection={<IconDeviceFloppy size={14} />}
+                disabled={!dirty}
+                loading={save.isPending}
+                onClick={handleSave}
+              >
+                Salvar
+              </Button>
+          </Group>
         </Group>
-      </Group>
 
-      {overview.data?.pending_restart && (
-        <Alert color="straw" icon={<IconAlertTriangle size={16} />} title="Restart required">
-          Restart the instance from the Overview tab to apply the latest config changes.
-        </Alert>
-      )}
+        {fileName.toLowerCase() === 'randyknapp.mods.equipmentandquickslots.cfg' && (
+          <Alert color="straw" title="EquipmentAndQuickSlotsPlus">
+            Na versão 3.1.1, a proteção na morte também depende do perfil de cada jogador. Procure por Gravestone.
+          </Alert>
+        )}
+        {overview.data?.pending_restart && (
+          <Alert color="straw" icon={<IconAlertTriangle size={16} />} title="Reinício pendente">
+            Reinicie o jogo pela aba Overview para aplicar as alterações pendentes.
+          </Alert>
+        )}
 
-      {effectiveMode === 'raw' ? (
-        <Stack gap="xs">
-          {!isCfg && (
-            <Text c="dimmed" size="sm">
-              This file is edited as text. Comments and formatting are kept exactly as written; the syntax is
-              checked when you save.
-            </Text>
-          )}
-          <Textarea
-            ref={rawRef}
-            aria-label={isCfg ? 'Raw config' : `${fileName} contents`}
-            value={rawDraft ?? fileQuery.data.raw}
-            onChange={(e) => {
-              setRawDraft(e.currentTarget.value)
-              setRawError(undefined)
-            }}
-            error={rawError}
-            autosize
-            minRows={isCfg ? 10 : 16}
-            maxRows={isCfg ? 30 : 40}
-            spellCheck={false}
-            disabled={readOnly}
-            // Keep the text readable in the error state: only the border and
-            // the message below turn red, not a whole file of YAML.
-            styles={{
-              input: {
-                fontFamily: 'var(--mantine-font-family-monospace)',
-                fontSize: 12,
-                color: 'var(--mantine-color-text)',
-              },
-            }}
-          />
-        </Stack>
-      ) : serverSections.length === 0 && clientSections.length === 0 ? (
-        <Text c="dimmed" size="sm">
-          No parsed entries in this file — use Raw mode to edit it directly.
-        </Text>
-      ) : (
-        <Accordion
-          multiple
-          defaultValue={
-            serverSections.length > 0 ? serverSections.map((s) => s.section) : ['__client-side__']
-          }
-        >
-          {serverSections.map(({ section, entries: sectionEntries }) => (
-            <Accordion.Item key={section} value={section}>
-              <Accordion.Control>
-                <Text size="sm" fw={500}>
-                  {section || '(root)'}
-                </Text>
-              </Accordion.Control>
-              <Accordion.Panel>
-                <Stack gap="sm">{sectionEntries.map(renderEntry)}</Stack>
-              </Accordion.Panel>
-            </Accordion.Item>
-          ))}
-
-          {clientSections.length > 0 && (
-            <Accordion.Item value="__client-side__">
-              <Accordion.Control>
-                <Group gap="xs" wrap="nowrap">
-                  <IconAlertTriangle
-                    size={15}
-                    color="var(--mantine-color-straw-6)"
-                    style={{ flexShrink: 0 }}
-                  />
+        {effectiveMode === 'raw' ? (
+          <Stack gap="xs">
+            {!isCfg && (
+              <Text c="dimmed" size="sm">
+                This file is edited as text. Comments and formatting are kept exactly as written; the syntax is
+                checked when you save.
+              </Text>
+            )}
+            <Textarea
+              ref={rawRef}
+              aria-label={isCfg ? 'Raw config' : `${fileName} contents`}
+              value={rawDraft ?? fileQuery.data.raw}
+              onChange={(e) => {
+                setRawDraft(e.currentTarget.value)
+                setRawError(undefined)
+              }}
+              error={rawError}
+              autosize
+              minRows={isCfg ? 10 : 16}
+              maxRows={isCfg ? 30 : 40}
+              spellCheck={false}
+              disabled={readOnly}
+              // Keep the text readable in the error state: only the border and
+              // the message below turn red, not a whole file of YAML.
+              styles={{
+                input: {
+                  fontFamily: 'var(--mantine-font-family-monospace)',
+                  fontSize: 12,
+                  color: 'var(--mantine-color-text)',
+                },
+              }}
+            />
+          </Stack>
+        ) : serverSections.length === 0 && clientSections.length === 0 ? (
+          <Text c="dimmed" size="sm">
+            {term ? 'Nenhum ajuste encontrado.' : 'Use Raw para editar o conteúdo deste arquivo.'}
+          </Text>
+        ) : (
+          <Accordion
+            key={term}
+            keepMounted={false}
+            multiple
+            defaultValue={
+              entries.length > 150 && !term ? [] : serverSections.length > 0 ? serverSections.map((s) => s.section) : ['__client-side__']
+            }
+          >
+            {serverSections.map(({ section, entries: sectionEntries }) => (
+              <Accordion.Item key={section} value={section}>
+                <Accordion.Control>
                   <Text size="sm" fw={500}>
-                    Client-side settings
+                    {section || '(root)'}
                   </Text>
-                  <Badge size="sm" variant="light" color="gray">
-                    {clientCount}
-                  </Badge>
-                </Group>
-              </Accordion.Control>
-              <Accordion.Panel>
-                <Stack gap="md">
-                  <Alert color="straw" variant="light" icon={<IconAlertTriangle size={16} />}>
-                    These keys are marked <Code>[Not Synced with Server]</Code>. On a dedicated server they
-                    are not pushed to connected players and may have no effect; one-shot actions like presets
-                    reset themselves to their default on the next restart. Edit them only if you also play
-                    from this machine.
-                  </Alert>
-                  {clientSections.map(({ section, entries: sectionEntries }) => (
-                    <Stack key={section} gap="xs">
-                      <Text size="xs" fw={600} c="dimmed">
-                        {section || '(root)'}
-                      </Text>
-                      {sectionEntries.map(renderEntry)}
-                    </Stack>
-                  ))}
-                </Stack>
-              </Accordion.Panel>
-            </Accordion.Item>
-          )}
-        </Accordion>
+                </Accordion.Control>
+                <Accordion.Panel>
+                  <Stack gap="sm">{sectionEntries.map(renderEntry)}</Stack>
+                </Accordion.Panel>
+              </Accordion.Item>
+            ))}
+
+            {clientSections.length > 0 && (
+              <Accordion.Item value="__client-side__">
+                <Accordion.Control>
+                  <Group gap="xs" wrap="nowrap">
+                    <IconAlertTriangle
+                      size={15}
+                      color="var(--mantine-color-straw-6)"
+                      style={{ flexShrink: 0 }}
+                    />
+                    <Text size="sm" fw={500}>
+                      Client-side settings
+                    </Text>
+                    <Badge size="sm" variant="light" color="gray">
+                      {clientCount}
+                    </Badge>
+                  </Group>
+                </Accordion.Control>
+                <Accordion.Panel>
+                  <Stack gap="md">
+                    <Alert color="straw" variant="light" icon={<IconAlertTriangle size={16} />}>
+                      These keys are marked <Code>[Not Synced with Server]</Code>. On a dedicated server they
+                      are not pushed to connected players and may have no effect; one-shot actions like presets
+                      reset themselves to their default on the next restart. Edit them only if you also play
+                      from this machine.
+                    </Alert>
+                    {clientSections.map(({ section, entries: sectionEntries }) => (
+                      <Stack key={section} gap="xs">
+                        <Text size="xs" fw={600} c="dimmed">
+                          {section || '(root)'}
+                        </Text>
+                        {sectionEntries.map(renderEntry)}
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Accordion.Panel>
+              </Accordion.Item>
+            )}
+          </Accordion>
+        )}
+      </Stack>
       )}
-    </Stack>
+    </Modal>
   )
 }
 
@@ -363,7 +370,6 @@ function ConfigEntryField({
   readOnly: boolean
 }) {
   const current = value ?? entry.value
-  const isDirty = value !== undefined && value !== entry.value
   const canReset = entry.default_value !== undefined && current !== entry.default_value
 
   const hint = entry.default_value !== undefined ? `Default: ${entry.default_value}` : undefined
@@ -431,7 +437,7 @@ function ConfigEntryField({
           <ActionIcon
             variant="subtle"
             aria-label={`Reset ${entry.key} to default`}
-            disabled={!canReset && !isDirty}
+            disabled={!canReset}
             onClick={onReset}
           >
             <IconRestore size={16} />

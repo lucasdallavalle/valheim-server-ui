@@ -46,6 +46,23 @@ func TestValidateAgentCommand(t *testing.T) {
 	}
 }
 
+func TestFishRainParameters(t *testing.T) {
+	for _, c := range []struct {
+		value string
+		ok    bool
+	}{
+		{"fish:mistlands", true}, {"fish:mountain", true}, {"fish:deepnorth", true}, {"fish:", false}, {"fish:unknown", false}, {"party:swamp", false},
+	} {
+		req := AgentCommandRequest{Command: "encounter", Target: "0123456789abcdef0123456789abcdef", Message: c.value}
+		if (len(ValidateAgentCommand(req)) == 0) != c.ok {
+			t.Fatal(c.value)
+		}
+	}
+	if !validEncounterSettings("16383,1,10,1,100,80,90,240,200,120,100,100") || validEncounterSettings("16383,1,5,1,100,60,40,30,200,120,101,50") || !validEncounterSettings("16383,1,5,1,100,60,40,30,200,120") || validEncounterSettings("16383,1,5,1,100,60,40,30,201,120") {
+		t.Fatal("automatic limits")
+	}
+}
+
 func TestEncounterCommands(t *testing.T) {
 	const token = "0123456789abcdef0123456789abcdef"
 	for _, id := range encounterIDs {

@@ -12,6 +12,16 @@ func TestParseSystemctlShow(t *testing.T) {
 		want Status
 	}{
 		{
+			name: "numeric systemd signal and out of memory",
+			out:  "ActiveState=activating\nSubState=auto-restart\nExecMainCode=2\nExecMainStatus=9\nResult=oom-kill\n",
+			want: Status{State: StateStarting, Detail: "auto-restart", ExitDetail: "oom-kill (signal 9)"},
+		},
+		{
+			name: "numeric exit status",
+			out:  "ActiveState=failed\nExecMainCode=1\nExecMainStatus=139\nResult=exit-code\n",
+			want: Status{State: StateFailed, Detail: "exit-code", ExitDetail: "exit status 139"},
+		},
+		{
 			name: "inactive",
 			out: "ActiveState=inactive\nSubState=dead\nMainPID=0\n" +
 				"ExecMainStartTimestamp=\nResult=success\nUnitFileState=disabled\n",

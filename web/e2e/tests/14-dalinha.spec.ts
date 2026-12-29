@@ -204,6 +204,7 @@ for (const role of ['viewer', 'operator'] as const) {
     await page.goto('/instances/main/players')
     await expect(page.getByRole('tab', { name: /Players/ })).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Eventos' })).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: 'Performance' })).toHaveCount(0)
     await page.keyboard.press(']')
     await expect(page).toHaveURL(/\/worlds$/)
     expect(commands).toEqual([])
@@ -304,5 +305,346 @@ test('admin sees updated verdicts, offline players and duplicate names', async (
   state.event.participants[0].status='forgiven'
   await expect(roster.getByText('Perdoado')).toHaveCount(2)
   await expect(roster.getByText('Amaldiçoado')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('admin selects a biome and separate automatic storm limits', async ({page}, info) => {
+  const {state, commands, errors} = await mockManager(page)
+  state.event = {phase:'idle',settings:'16383,1,5,1,100,60,40,30,200,120'}
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({width:1440,height:1024})
+  await page.goto(route)
+  await page.getByRole('button',{name:'Configurar eventos'}).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox',{name:/Máximo de peixes/}).fill('130')
+  await dialog.getByRole('textbox',{name:/Tempo máximo/}).fill('85')
+  await page.screenshot({path:info.outputPath('caps.png'),animations:'disabled'})
+  await dialog.getByRole('button',{name:'Salvar configurações'}).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('combobox',{name:'Evento'}).click()
+  await page.getByRole('option',{name:'Chuva de Peixes'}).click()
+  const select = page.getByRole('combobox',{name:'Bioma da chuva'})
+  await expect(select).toHaveValue('Todos os biomas')
+  await select.click()
+  await expect(page.getByRole('option')).toHaveCount(10)
+  await page.getByRole('option',{name:'Mistlands'}).click()
+  await expect(page.getByText(/Anglerfish e Pufferfish.*60 peixes em 40 s/)).toBeVisible()
+  await expect(page.getByText(/130 peixes e 85 segundos/)).toBeVisible()
+  await page.getByRole('combobox',{name:'Jogador'}).click()
+  await page.getByRole('option',{name:'Lívia'}).click()
+  await page.screenshot({path:info.outputPath('biome.png')})
+  await page.getByRole('button',{name:'Iniciar evento'}).click()
+  await expect.poll(()=>commands.length).toBe(2)
+  expect(commands).toEqual([{command:'encounter_config',message:'16383,1,5,1,100,60,40,30,130,85'},
+    {command:'encounter',target:token,message:'fish:mistlands'}])
+  expect(errors).toEqual([])
+})
+
+for (const blessing of [50, 0]) {
+  test('point-based offerings and independent celebrations with blessing setting ' + blessing, async ({page}, info) => {
+    const {state, commands, errors} = await mockManager(page)
+    state.event = {phase:'idle',settings:'16383,1,5,1,100,60,40,30,200,120,100,' + blessing}
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize({width:1440,height:900})
+    await page.goto(route)
+    await page.getByRole('combobox',{name:'Evento'}).click()
+    await page.getByRole('option',{name:'Chuva de Peixes'}).click()
+    await expect(page.getByRole('combobox',{name:'Bioma da chuva'})).toBeVisible()
+    await expect(page.getByText(/primeiro participante que acordar/)).toBeVisible()
+    await page.getByRole('button',{name:'Configurar eventos'}).click()
+    const dialog = page.getByRole('dialog')
+    const save = dialog.getByRole('button',{name:'Salvar configurações'})
+    await dialog.getByText('Ver chances e pontos por melhoria').click()
+    await expect(dialog.getByText(/150 pontos, com 95%/)).toBeVisible()
+    await save.scrollIntoViewIfNeeded()
+    await page.screenshot({path:info.outputPath('sources.png'),animations:'disabled'})
+    const boss = dialog.getByRole('textbox',{name:/Chance após vencer/})
+    await boss.fill('101')
+    await expect(save).toBeDisabled()
+    await boss.fill('0')
+    await expect(dialog.getByText(/chuva lendária com 35 peixes raros de qualidade 3 a 5 em 40 s/)).toBeVisible()
+    const totem = dialog.getByRole('textbox',{name:/Chance por bênção/})
+    await totem.fill('101')
+    await expect(save).toBeDisabled()
+    await totem.fill('75')
+    await dialog.getByRole('textbox',{name:'Multiplicador (%)',exact:true}).fill('0')
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    expect(commands).toEqual([{command:'encounter_config',message:'16383,1,5,1,0,60,40,30,200,120,0,' + 75}])
+    expect(errors).toEqual([])
+  })
+}
+
+const perfURL = '/instances/main/performance'
+const perfEndpoint = '**/api/v1/instances/main/agent/performance'
+
+test('admin inspects performance and windows without duplicate hitches', async ({ page }, info) => {
+  const { errors } = await mockManager(page)
+  const now = Date.now()
+  const at = (i: number) => new Date(now - (180 - i) * 5000).toISOString()
+  const samples = Array.from({ length: 181 }, (_, i) => ({
+    at: at(i), online: 2, cores:[9.1, 42.2, 6.5, 15.4],
+    cpu_pct: 18 + 6 * Math.sin(i / 9) + i % 4, steal_pct: 12 + 4 * Math.cos(i / 8),
+    ram_used_mb: 4375 + i * 1.1, ram_total_mb: 15900,
+    game: {
+      sampled_at: at(i === 91 ? 90 : i),
+      window_s: 5, frame_ms: 16.7 + i % 3, peak_ms: i === 90 || i === 91 ? 286 : 26 + i % 11 + 9 * Math.sin(i / 6),
+      hitches: i === 90 || i === 91 ? 2 : 0, objects: 499532,
+      agent_ms: 14.8, events_ms: 2.9, map_ms: 8.6,
+      mods: ['Valheim UI Agent 1.21.3', 'Dogs 0.2.4'],
+      players: [{ name: 'Lívia', latency_ms: 68, nearby: 720, send_bps: 2048, recv_bps: 1024 }, { name: 'Ivar' }],
+    },
+  }))
+  const report: Schemas['Performance'] = {
+    connected: true, samples,
+    saves: [{ at: at(90), duration_ms: 1330, prepare_ms: 209 }],
+    backup: { result: 'unchanged', duration_ms: 64, finished_at: at(108) },
+  }
+  await page.route(perfEndpoint, r => r.fulfill({ json: report }))
+  await page.setViewportSize({ width: 1440, height: 1024 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(route)
+  await page.getByRole('tab', { name: 'Performance' }).click()
+  await expect(page).toHaveURL(new RegExp(perfURL + '$'))
+  const slider = page.getByRole('slider', { name: 'Inspecionar quadros do servidor' })
+  await expect(slider).toHaveAttribute('aria-valuemax', '180')
+  const hitches = page.getByRole('table', { name: 'Histórico de pausas' })
+  await expect(hitches.getByText('286 ms')).toHaveCount(1)
+  await expect(page.getByText('2 em até 15 min')).toBeVisible()
+  await expect(page.getByText('68 ms', {exact:true})).toBeVisible()
+  await expect(page.getByText('2 KiB/s', {exact:true})).toBeVisible()
+  await expect(page.getByText('Backup · Sem alterações')).toBeVisible()
+  await page.screenshot({path:info.outputPath('performance.png'),fullPage:true,animations:'disabled'})
+  await slider.press('Home')
+  await expect(slider).toHaveAttribute('aria-valuenow', '1')
+  await slider.press('ArrowRight')
+  await expect(slider).toHaveAttribute('aria-valuenow', '2')
+  await page.getByText('5 min',{exact:true}).click()
+  await expect(hitches.getByText('Nenhuma pausa registrada no período.')).toBeVisible()
+  await page.getByText('Mods carregados (2)').click()
+  await expect(page.getByText('Dogs 0.2.4')).toBeVisible()
+  await page.setViewportSize({width:1280,height:900})
+  await expect(page.getByRole('tab',{name: 'Schedules'})).toBeInViewport({ratio: 0.99})
+  await page.screenshot({path:info.outputPath('performance-mods.png'),fullPage:true,animations:'disabled'})
+  expect(errors).toEqual([])
+})
+
+test('performance handles offline and empty data', async ({page}) => {
+  const {errors} = await mockManager(page)
+  await page.route(perfEndpoint, r => r.fulfill({json:{connected:false,samples:[],saves:[]}}))
+  await page.goto(perfURL)
+  await expect(page.getByText('Agente desconectado')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Limpeza inteligente'})).toBeDisabled()
+  await expect(page.getByText('Sem amostras do jogo no período.')).toBeVisible()
+  await expect(page.getByText('Medições individuais indisponíveis.')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('admin can retry a failed performance request', async ({page}) => {
+  await mockManager(page)
+  await page.route(perfEndpoint, r => r.fulfill({json:{connected:true,samples:[],saves:[]}}))
+  await page.route(perfEndpoint, r => r.fulfill({status:503, json:{}}), {times:1})
+  await page.goto(perfURL)
+  await page.getByRole('button',{name:'Tentar novamente'}).click()
+  await expect(page.getByText('Agente conectado')).toBeVisible()
+})
+
+for (const role of ['viewer','operator'] as const) {
+  test(role + ' cannot request performance', async ({page}) => {
+    await mockManager(page, role)
+    let requested = false
+    await page.route(perfEndpoint, r => { requested = true; return r.fulfill({json:{}}) })
+    await page.goto(perfURL)
+    await expect(page.getByText('403', {exact:true})).toBeVisible()
+    expect(requested).toBe(false)
+  })
+}
+
+test('performance labels stale samples as historical and hides old players', async ({page}) => {
+  const {errors} = await mockManager(page)
+  const at = new Date(Date.now() - 120_000).toISOString()
+  const report: Schemas['Performance'] = {
+    connected:true, saves:[], samples:[{at, online:1, cpu_pct:5, game:{
+      sampled_at:at, window_s:5, frame_ms:16, peak_ms:100, hitches:1, agent_ms:7, events_ms:1,
+      map_ms:2, objects:310, players:[{name:'Antigo'}], mods:[],
+    }}],
+  }
+  await page.route(perfEndpoint, r => r.fulfill({json: report}))
+  await page.goto(perfURL)
+  await expect(page.getByText('Coleta atrasada')).toBeVisible()
+  await expect(page.getByText(/Dados históricos/)).toBeVisible()
+  await expect(page.getByText('Antigo')).toHaveCount(0)
+  await expect(page.getByRole('table',{name:'Histórico de pausas'}).getByText('100 ms')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+async function mockCleanup(page: Page) {
+  const { errors } = await mockManager(page)
+  const report: Schemas['CleanupReport'] = {
+    world:'Midgard', enabled:false, token, expires_at:new Date(Date.now() + 300000).toISOString(),
+    observed:1284, eligible:6,
+    items:[{name:'Wood', stacks:3, units:12}, {name:'Resin', stacks:1, units:4}, {name:'Stone', stacks:2, units:13}],
+    history:[{at:new Date().toISOString(), source:'manual', removed:14, units:67, skipped:1},
+      {at:new Date(Date.now() - 86400000).toISOString(), source:'auto', removed:27, units:120, skipped:2}],
+  }
+  const commands: unknown[] = []
+  const state = { refuse:false, online:true }
+  await page.route(perfEndpoint, r => r.fulfill({json:{connected:state.online,samples:[],saves:[]}}))
+  await page.route('**/api/v1/instances/main/agent/commands', r => {
+    const request = r.request().postDataJSON()
+    commands.push(request)
+    if (state.refuse) return r.fulfill({json:{ok:false,message:'A prévia foi substituída.'}})
+    if (request.command === 'cleanup_enable') report.enabled = true
+    if (request.command === 'cleanup_disable') report.enabled = false
+    if (request.command === 'cleanup_run') {
+      report.eligible = 0
+      report.items = []
+    }
+    return r.fulfill({json:{ok:true,message:request.command === 'cleanup_run' ? 'Aguardando confirmação do jogo.' : '',data:report}})
+  })
+  await page.setViewportSize({width:1280,height:900})
+  await page.emulateMedia({colorScheme:'dark'})
+  await page.goto(perfURL)
+  const open = page.getByRole('button',{name:'Limpeza inteligente'})
+  await expect(open).toBeVisible()
+  return { errors, open, report, commands, state, dialog:page.getByRole('dialog') }
+}
+
+test('cleanup requires preview and confirmation before manual removal', async ({page},info) => {
+  const { errors, open, dialog, commands } = await mockCleanup(page)
+  expect(commands).toEqual([])
+  await open.click()
+  await expect(dialog.getByRole('cell',{name:'Madeira'})).toBeVisible()
+  await expect(dialog.getByText('Prévia · 6 pilhas · 29 unidades')).toBeVisible()
+  await expect(dialog.getByRole('table',{name:'Histórico de limpeza'}).getByText('Automática')).toBeVisible()
+  await page.screenshot({path:info.outputPath('cleanup.png'),animations:'disabled'})
+  await dialog.getByRole('button',{name:'Remover agora'}).click()
+  const confirm = dialog.getByRole('button',{name:'Confirmar remoção'})
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('checkbox').check()
+  await dialog.getByRole('button',{name:'Cancelar'}).click()
+  expect(commands).toEqual([{command:'cleanup_preview'}])
+  await dialog.getByRole('button',{name:'Remover agora'}).click()
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('checkbox').check()
+  await page.screenshot({path:info.outputPath('cleanup-confirm.png'),animations:'disabled'})
+  await confirm.click()
+  await expect(dialog.getByText('Aguardando confirmação do jogo.')).toBeVisible()
+  await expect(dialog.getByRole('button',{name:'Remover agora'})).toBeDisabled()
+  expect(commands).toEqual([{command:'cleanup_preview'},{command:'cleanup_run',target:token}])
+  expect(errors).toEqual([])
+})
+
+test('cleanup warns on future deletions and permits disabling the routine', async ({page},info) => {
+  const { errors, open, report, commands, dialog } = await mockCleanup(page)
+  report.items = []
+  report.eligible = 0
+  report.history = []
+  await open.click()
+  await expect(dialog.getByText('Nenhuma limpeza registrada.')).toBeVisible()
+  await expect(dialog.getByRole('button',{name:'Remover agora'})).toBeDisabled()
+  await dialog.getByRole('button',{name:'Ativar rotina'}).click()
+  await expect(dialog.getByText(/Inclui itens futuros/)).toBeVisible()
+  const enable = dialog.getByRole('button',{name:'Confirmar ativação'})
+  await expect(enable).toBeDisabled()
+  await dialog.getByRole('checkbox').check()
+  await page.screenshot({path:info.outputPath('cleanup-auto.png'),animations:'disabled'})
+  await enable.click()
+  await expect(dialog.getByText('Automática ativa')).toBeVisible()
+  await dialog.getByRole('button',{name:'Desativar rotina'}).click()
+  await expect(dialog.getByText('Automática desligada')).toBeVisible()
+  expect(commands).toEqual([{command:'cleanup_preview'},{command:'cleanup_enable',target:token},{command:'cleanup_disable'}])
+  expect(errors).toEqual([])
+})
+
+test('cleanup rejects expired previews and never retries a refused deletion', async ({page}) => {
+  const { errors, open, report, commands, dialog, state } = await mockCleanup(page)
+  report.expires_at = new Date(Date.now() - 1000).toISOString()
+  await open.click()
+  await expect(dialog.getByRole('button',{name:'Remover agora'})).toBeDisabled()
+  await expect(dialog.getByRole('button',{name:'Ativar rotina'})).toBeDisabled()
+  report.expires_at = new Date(Date.now() + 300000).toISOString()
+  report.token = run
+  await dialog.getByRole('button',{name:'Atualizar prévia'}).click()
+  await dialog.getByRole('button',{name:'Remover agora'}).click()
+  await dialog.getByRole('checkbox').check()
+  state.refuse = true
+  await dialog.getByRole('button',{name:'Confirmar remoção'}).click()
+  await expect(dialog.getByText('A prévia foi substituída.')).toBeVisible()
+  state.refuse = false
+  await dialog.getByRole('button',{name:'Consultar nova prévia'}).click()
+  await expect(dialog.getByRole('button',{name:'Remover agora'})).toBeEnabled()
+  expect(commands).toEqual([{command:'cleanup_preview'},{command:'cleanup_preview'},{command:'cleanup_run',target:run},{command:'cleanup_preview'}])
+  expect(errors).toEqual([])
+})
+
+async function mockModSettings(page: Page, role: Role) {
+  const { errors } = await mockManager(page, role)
+  const name = 'randyknapp.mods.equipmentandquickslots.cfg'
+  const calls: unknown[] = []
+  let reads = 0
+  let value = 'false'
+  await page.route('**/api/v1/instances/main/agent/catalog', r => r.fulfill({json:{events:[],keys:[]}}))
+  await page.route('**/api/v1/thunderstore/**', r => r.fulfill({json:{registries:[],categories:[],packages:[],total:0}}))
+  await page.route('**/api/v1/instances/main/mods**', async r => {
+    const url = new URL(r.request().url()).pathname
+    if (url.endsWith('/mods')) return r.fulfill({ json: {
+      bepinex: { installed: true, enabled: true }, mods: [
+        { id: 7, name: 'EquipmentAndQuickSlotsPlus', owner: 'NooblyCrew', version: '3.1.1', source: 'thunderstore', enabled: true },
+      ],
+    } })
+    if (url.endsWith('/configs')) return r.fulfill({ json: { files: [{ name }, {name:'Other.cfg'}] } })
+    if (!url.endsWith(name)) return r.fallback()
+    reads++
+    if (r.request().method() === 'PUT') {
+      const body = r.request().postDataJSON()
+      calls.push(body)
+      value = body.values[0].value
+    }
+    return r.fulfill({ json: { name, format:'cfg', raw:'', entries:[
+      { section:'Gravestone', key:'Dont drop equipment on death', type:'Boolean', value },
+      { section:'Inventory', key:'Extra rows', type:'Int32', value:'0' },
+    ] } })
+  })
+  await page.goto('/instances/main/mods')
+  return { errors, calls, reads: () => reads }
+}
+
+test('mod settings search and save the right config', async ({ page }, info) => {
+  const {errors,calls,reads} = await mockModSettings(page,'admin')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const picker = page.getByRole('combobox',{name:'Buscar mod ou arquivo'})
+  await expect(picker).toBeEnabled()
+  expect(reads()).toBe(0)
+  await picker.fill('equipment')
+  await page.getByRole('option',{name:/EquipmentAndQuickSlotsPlus/}).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Buscar ajuste').fill('death')
+  await expect(dialog.getByText('Extra rows')).toHaveCount(0)
+  await dialog.getByRole('switch',{name:'Dont drop equipment on death'}).check({timeout:5000})
+  page.once('dialog', d => d.dismiss())
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await page.screenshot({path:info.outputPath('settings-mod.png')})
+  await dialog.getByRole('button',{name:'Salvar'}).click()
+  await expect(dialog.getByRole('button',{name:'Salvar'})).toBeDisabled()
+  await expect(dialog.getByText('Alterações pendentes')).toHaveCount(0)
+  expect(calls).toEqual([{values:[{section:'Gravestone',key:'Dont drop equipment on death',value:'true'}]}])
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button',{name:/Configurar EquipmentAndQuickSlotsPlus/}).click()
+  await expect(dialog.getByRole('switch',{name:'Dont drop equipment on death'})).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.evaluate(() => window.scrollTo(0,0))
+  await page.screenshot({path:info.outputPath('mods-list.png')})
+  expect(errors).toEqual([])
+})
+
+test('mod settings keep viewer away from config contents', async ({page}) => {
+  const {errors,reads} = await mockModSettings(page,'viewer')
+  await expect(page.getByRole('combobox',{name:'Buscar mod ou arquivo'})).toBeDisabled()
+  await expect(page.getByRole('button',{name:/Configurar Equipment/})).toHaveCount(0)
+  expect(reads()).toBe(0)
   expect(errors).toEqual([])
 })

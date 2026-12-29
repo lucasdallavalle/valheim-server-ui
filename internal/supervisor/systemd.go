@@ -135,6 +135,13 @@ func parseSystemctlShow(out string) Status {
 
 	exitDetail := buildExitDetail(props["ExecMainCode"], props["ExecMainStatus"])
 
+	if props["Result"] == "oom-kill" {
+		if exitDetail != "" {
+			exitDetail = "oom-kill (" + exitDetail + ")"
+		} else {
+			exitDetail = "oom-kill"
+		}
+	}
 	switch props["UnitFileState"] {
 	case "enabled", "enabled-runtime", "static":
 		return Status{State: state, PID: pid, Since: since, Autostart: true, Detail: detail,
@@ -152,11 +159,11 @@ func parseSystemctlShow(out string) Status {
 // exited, or a clean "exited" with status 0) reports "".
 func buildExitDetail(execMainCode, execMainStatus string) string {
 	switch execMainCode {
-	case "exited":
+	case "exited", "1":
 		if execMainStatus != "" && execMainStatus != "0" {
 			return "exit status " + execMainStatus
 		}
-	case "killed", "dumped":
+	case "killed", "dumped", "2", "3":
 		if execMainStatus != "" {
 			return "signal " + execMainStatus
 		}

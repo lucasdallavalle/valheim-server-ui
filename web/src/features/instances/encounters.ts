@@ -16,10 +16,25 @@ export const encounters = [
   ['fish', 'Chuva de Peixes', 'Uma oferenda generosa no Obliterador pode provocar uma tempestade com peixes que o jogador pode recolher.'],
 ] as const
 
-export const limits = [[0, (1 << encounters.length) - 1], [0, 1], [1, 10], [0, 1], [0, 100], [1, 80], [15, 90], [1, 240]]
+export const fishingRegions = [
+  {value: 'all', label: 'Todos os biomas', fish: 'Todas as 12 espécies'},
+  {value: 'meadows', label: 'Prados', fish: 'Perch e Pike'},
+  {value: 'forest', label: 'Floresta Negra', fish: 'Trollfish'},
+  {value: 'swamp', label: 'Pântano', fish: 'Giant Herring'},
+  {value: 'mountain', label: 'Montanhas', fish: 'Tetra'},
+  {value: 'plains', label: 'Planícies', fish: 'Grouper'},
+  {value: 'mistlands', label: 'Mistlands', fish: 'Anglerfish e Pufferfish'},
+  {value: 'ashlands', label: 'Ashlands', fish: 'Magmafish'},
+  {value: 'ocean', label: 'Oceano', fish: 'Tuna e Coral Cod'},
+  {value: 'deepnorth', label: 'Norte Profundo', fish: 'Northern Salmon'},
+]
+
+export const limits = [[0, (1 << encounters.length) - 1], [0, 1], [1, 10], [0, 1], [0, 100], [1, 80], [15, 90], [1, 240], [1, 200], [15, 120], [0, 100], [0, 100]]
 
 export function parseSettings(raw?: string) {
-  if (!raw || !/^\d+(,\d+){7}$/.test(raw)) return null
+  if (!raw || !/^\d+(,\d+){7}(,\d+,\d+){0,2}$/.test(raw)) return null
   const values = raw.split(',').map(Number)
-  return values.every((v, i) => v >= limits[i][0] && v <= limits[i][1]) ? values : null
+  return values.join(',') === raw && values.every((v, i) =>
+    (v >= limits[i][0] && v <= limits[i][1]),
+  ) ? values : null
 }

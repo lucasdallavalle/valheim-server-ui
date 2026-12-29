@@ -91,7 +91,7 @@ namespace ValheimUI.Agent
             pending.Add(id, new Pull { Owner = uid, Operator = user, Input = (byte[])bytes.Clone(), Start = now });
         }
 
-        public void Tick(float now, EncounterSettings settings, Action<long,int> offer)
+        public void Tick(float now, EncounterSettings settings, Action<long,FishRain> offer)
         {
             if (!ZNet.instance || !ZNet.instance.IsServer() || !ZNetScene.instance || !ObjectDB.instance)
             { Dispose(); return; }
@@ -120,19 +120,27 @@ namespace ValheimUI.Agent
                     if (!device || !device.m_defaultResult || device.m_defaultResult.name != "Coal") continue;
                     var input = Read(pull.Input);
                     var result = Read(after);
-                    if (input.Count == 0 || input.Any(i => i.m_dropPrefab.name == "Coal") ||
+                    if (input.Count == 0 || input.Any(i => i.m_dropPrefab.name == "Coal" || i.m_shared.m_itemType == Kind.Fish || i.m_customData.ContainsKey(FishRain.Reward)) ||
                         result.Any(i => i.m_dropPrefab.name != "Coal")) continue;
                     int native = Yield(device, input);
                     if (result.Sum(i => i.m_stack) != native) continue;
                     int extra = 0;
+                    var plan = new FishRain();
                     var regular = new List<ItemDrop.ItemData>();
                     foreach (var item in input)
                     {
-                        int special = settings.Gear == 1 ? Special(item) : 0;
+                        int price = Special(item);
+                        AddShare(plan, item, price);
+                        int special = settings.Gear == 1 ? price : 0;
+                        if (item.m_shared.m_itemType != Kind.Trophy)
+                            special = special * (3 + item.m_quality) / 4;
                         if (special == 0) regular.Add(item);
                         else extra += special * item.m_stack;
                     }
                     int value = Math.Max(native, checked(Yield(device, regular) * settings.Coal + extra));
+                    // A confirmed conversion can roll even when it yields no coal.
+                    AgentPlugin.Log?.LogInfo($"Thor: points={plan.Points}, coal={value}, roll={settings.RainChance(plan.Points)}/10000");
+                    offer(pull.Operator, plan);
                     if (value <= 0 || value > 5000) continue;
                     int bonus = value - native;
                     while (bonus > 0)
@@ -145,7 +153,7 @@ namespace ValheimUI.Agent
                             + z.GetRotation() * Vector3.forward * 1.7f, Quaternion.identity);
                         bonus -= stack;
                     }
-                    offer(pull.Operator, value);
+
                 }
                 catch (Exception e) { AgentPlugin.Log?.LogWarning("Thor offering skipped: " + e.GetType().Name); }
             }
@@ -187,6 +195,85 @@ namespace ValheimUI.Agent
             return converted.Count + shadow.NrOfItemsIncludingStacks() / device.m_defaultCost;
         }
 
+        private static string Region(string name)
+        {
+            switch (name)
+            {
+                case "TrophyEikthyr": case "TrophyDeer": case "TrophyBoar": case "TrophyNeck":
+                case "Wood": case "Stone": case "LeatherScraps": case "DeerHide": case "Resin":
+                case "Flint": case "FineWood": case "Honey": case "Raspberry": return "meadows";
+                case "TrophyTheElder": case "TrophyFrostTroll": case "TrophyTroll": case "TrophySkeleton":
+                case "TrophyGreydwarf": case "TrophyGreydwarfBrute": case "TrophyGreydwarfShaman":
+                case "Bronze": case "Copper": case "Tin": case "CopperOre": case "TinOre":
+                case "TrollHide": case "RoundLog": case "SurtlingCore": case "Blueberries":
+                case "GreydwarfEye": case "Thistle": case "Carrot": return "forest";
+                case "TrophyBonemass": case "TrophyAbomination": case "TrophyDraugr": case "TrophyLeech":
+                case "TrophyWraith": case "TrophyBlob": case "Iron": case "IronScrap": case "Chain":
+                case "Guck": case "ElderBark": case "Root": case "Ooze": case "Bloodbag":
+                case "Entrails": case "Turnip": case "WitheredBone": return "swamp";
+                case "TrophyDragonQueen": case "TrophyCultist": case "TrophyFenring": case "TrophyWolf":
+                case "TrophySGolem": case "TrophyGolem": case "TrophyHatchling": case "WolfPelt":
+                case "WolfFang": case "WolfClaw": case "WolfMeat": case "HairBundle": case "WolfHairBundle":
+                case "DragonEgg": case "FreezeGland": case "Obsidian": case "Crystal":
+                case "Silver": case "SilverOre": case "Onion": return "mountain";
+                case "TrophyGoblinKing": case "TrophyGoblin": case "TrophyLox": case "TrophyDeathsquito":
+                case "BlackMetal": case "BlackMetalScrap": case "LinenThread": case "Flax": case "Barley":
+                case "BarleyFlour": case "Tar": case "Needle": case "LoxPelt": case "LoxMeat":
+                case "GoblinTotem": case "Cloudberry": return "plains";
+                case "TrophySeekerQueen": case "TrophyGjall": case "TrophySeekerBrute": case "TrophySeeker":
+                case "TrophySeekerSoldier": case "TrophyHare": case "TrophyTick": case "Eitr": case "Sap":
+                case "Carapace": case "ScaleHide": case "Softtissue": case "BlackMarble": case "Mandible":
+                case "Bilebag": case "HareMeat": case "BugMeat": case "JuteBlue": case "YggdrasilWood":
+                case "MushroomMagecap": case "MushroomJotunPuffs": case "RoyalJelly": case "Wisplight":
+                case "MechanicalSpring": case "Wisp": case "DvergrNeedle": return "mistlands";
+                case "TrophyFader": case "TrophyAsksvin": case "TrophyMorgen": case "TrophyVolture":
+                case "FlametalNew": case "FlametalOreNew": case "AskHide": case "AskBladder":
+                case "CharredBone": case "Blackwood": case "Grausten": case "Sulfur": case "ProustitePowder":
+                case "GemstoneRed": case "GemstoneBlue": case "GemstoneGreen": return "ashlands";
+                case "TrophySerpent": case "SerpentScale": case "SerpentMeat": case "Chitin": return "ocean";
+                case "SealHide": case "SealBlubber": case "TrophySeal": case "TrophyMoose": return "deepnorth";
+                default: return null;
+            }
+        }
+
+        private static void AddShare(FishRain plan, ItemDrop.ItemData item, int price)
+        {
+            string n = item.m_dropPrefab.name;
+            string biome = Region(n);
+            bool trophy = item.m_shared.m_itemType == Kind.Trophy;
+            int units = 1, grade = 1;
+            if (trophy)
+            {
+                units = price == 50 ? 200 : price;
+                if (price == 50) grade = 5;
+            }
+            else if (price > 0)
+            {
+                grade = Math.Min(4, item.m_quality);
+                int tier = price;
+                if (tier == 100) { biome = "ashlands"; units = 100; }
+                else if (tier == 75) { biome = "mistlands"; units = 75; }
+                else if (tier == 50) { biome = "plains"; units = 50; }
+                else if (tier == 40) { biome = "mountain"; units = 40; }
+                else if (tier == 25) { biome = "swamp"; units = 30; }
+                else { biome = "forest"; units = 20; }
+                units = FishRain.GearPoints(units, grade);
+            }
+            else if (biome == null)
+            {
+                var recipe = ObjectDB.instance.GetRecipe(item);
+                if (recipe) biome = recipe.m_resources.Where(r => r.m_resItem)
+                    .Select(r => Region(r.m_resItem.name)).FirstOrDefault(r => r != null && r != "meadows");
+            }
+            switch (n)
+            {
+                case "Bronze": case "Copper": case "Tin": case "Iron": case "Silver":
+                case "BlackMetal": case "FlametalNew": case "LinenThread": case "BarleyFlour":
+                case "Eitr": units = 3; break;
+            }
+            plan.Add(biome ?? "meadows", checked(units * item.m_stack), grade);
+        }
+
         private static int Special(ItemDrop.ItemData item)
         {
             string n = item.m_dropPrefab.name;
@@ -224,7 +311,7 @@ namespace ValheimUI.Agent
                     case "FlametalNew": case "AskHide": case "CharredBone": tier = 100; break;
                 }
             }
-            return tier * (3 + item.m_quality) / 4;
+            return tier;
         }
 
         public void Dispose()

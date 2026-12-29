@@ -209,6 +209,7 @@ func RequestedBy(r *http.Request) string {
 
 // AgentService is the Valheim UI Agent integration (internal/agent).
 type AgentService interface {
+	Performance(context.Context, string) (*domain.Performance, error)
 	// Info reports the agent's install/connection state and last snapshot;
 	// role determines access to hidden positions and private event details.
 	Info(ctx context.Context, instanceID string, role domain.Role) (*domain.AgentInfo, error)

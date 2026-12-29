@@ -10,6 +10,7 @@ namespace ValheimUI.Agent
         private string eventId = "dalinha";
         private EncounterScene scene;
         private ThorFish fish;
+        private FishRain rain;
         private float nextFrame;
         private bool sceneDone, trialArrived;
 
@@ -37,10 +38,11 @@ namespace ValheimUI.Agent
             detail = null;
             if (eventId == "fish")
             {
-                rainDuration = settings.Duration;
-                fish = new ThorFish(center, settings.FishCount, rainDuration - Math.Min(10, rainDuration / 4));
+                rainDuration = rain.Seconds;
+                fish = new ThorFish(center, rain, rainDuration - Math.Min(10, rainDuration / 4));
                 weather = new DalinhaWeather();
                 rainAnnounced = false;
+                if (rain.Victory) AnnounceFeast("Odin contempla sua vitória!");
             }
             else
             {
@@ -48,6 +50,13 @@ namespace ValheimUI.Agent
                 scene = new EncounterScene(eventId, center, z.GetRotation() * Vector3.forward, Say);
             }
             AnimateEncounter(now);
+        }
+
+        private void AnnounceFeast(string message)
+        {
+            foreach (var s in sessions)
+                if (s.Data != null && Near(s.Data.GetPosition(), center, 60))
+                    ZRoutedRpc.instance.InvokeRoutedRPC(s.Peer.m_uid, "ShowMessage", (int)MessageHud.MessageType.Center, message);
         }
 
         private void AdvanceEncounter(ZDO z, float now)
@@ -91,11 +100,16 @@ namespace ValheimUI.Agent
                         sceneDone = true;
                         return;
                     }
-                    weather.Render(5f + 70f * t / rainDuration, center);
+                    weather.Render(5f + 70f * t / rainDuration, center, rain.Intensity);
                     float delay = Math.Min(10, rainDuration / 4);
                     if (!rainAnnounced && t >= delay * .8f)
                     {
-                        Say("Thor recompensa seu sacrifício.");
+                        if (rain.Victory)
+                        {
+                            AnnounceFeast(rain.Message);
+                            weather.Fireworks(center);
+                        }
+                        else Say(rain.Message);
                         rainAnnounced = true;
                     }
                     if (t >= delay) fish.Render(t - delay);

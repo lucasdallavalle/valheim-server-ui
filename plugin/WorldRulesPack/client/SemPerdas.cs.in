@@ -1,0 +1,30 @@
+using BepInEx;
+using HarmonyLib;
+
+[BepInPlugin("local.@SLUG@.semperdas","Sem Perdas","1.0.0")]
+public sealed class SemPerdas : BaseUnityPlugin
+{
+    private Harmony patches;
+    private void Awake()
+    {
+        patches = new Harmony("local.@SLUG@.semperdas");
+        patches.Patch(AccessTools.Method(typeof(Skills), "OnDeath", System.Type.EmptyTypes),
+            prefix: new HarmonyMethod(typeof(SemPerdas), "AllowPenalty"));
+        patches.Patch(AccessTools.Method(typeof(Player), "CreateTombStone", System.Type.EmptyTypes),
+            prefix: new HarmonyMethod(typeof(SemPerdas), "AllowPenalty"));
+        Logger.LogInfo("Protection loaded for @WORLD@ only.");
+    }
+    internal static bool Matches(long uid, string name)
+    {
+        return uid == @UID@L && name == "@WORLD@";
+    }
+    private static bool AllowPenalty()
+    {
+        var net = ZNet.instance;
+        return net == null || ZNet.World == null || !Matches(net.GetWorldUID(), net.GetWorldName());
+    }
+    private void OnDestroy()
+    {
+        if (patches != null) patches.UnpatchSelf();
+    }
+}

@@ -1,0 +1,21 @@
+[Unit]
+Description=MundoNetwork dashboard extension
+After=valheim-ui.service network.target
+[Service]
+User=valheim
+Group=valheim
+ExecStart=/usr/local/lib/mundonetwork/network-panel
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_UNIX AF_INET6
+ReadWritePaths=/var/lib/valheim/instances/lab-vanilla/network
+UMask=0077
+[Install]
+WantedBy=multi-user.target

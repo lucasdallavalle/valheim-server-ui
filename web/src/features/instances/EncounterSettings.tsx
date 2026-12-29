@@ -47,14 +47,57 @@ export function EncounterSettings({ settings, saving, onSave }: Props) {
             <Switch label="Bônus por equipamentos e troféus" checked={draft[3] === 1} disabled={saving}
               onChange={(e) => edit(3, Number(e.currentTarget.checked))} />
           </SimpleGrid>
-          <Divider label="Chuva de Peixes" labelPosition="left" />
-          <Text size="sm" c="dimmed">A oferta define a chance básica de 10%, 25%, 50% ou 100%. Um multiplicador de 50% reduz cada chance à metade. O intervalo entre chuvas automáticas vale para todo o mundo.</Text>
-          <SimpleGrid cols={{ base: 2, sm: 4 }}>
-            {field(4, 'Multiplicador (%)')}
-            {field(5, 'Peixes')}
-            {field(6, 'Duração (s)')}
-            {field(7, 'Intervalo (min)')}
-          </SimpleGrid>
+          {settings.length === 12 ? (
+            <>
+              <Divider label="Chuva de Peixes · Obliterador" labelPosition="left" />
+              <Text size="sm" c="dimmed">
+                A pontuação da oferenda define a chance de chuva. O carvão é calculado à parte.
+                O multiplicador de 50% reduz a chance pela metade. Use 0% para desativar a chuva de cada origem.
+              </Text>
+              <details>
+                <Text component="summary" size="sm" fw={600} style={{ cursor: 'pointer' }}>Ver chances e pontos por melhoria</Text>
+                <Text size="sm" mt="xs">1–10 pontos → 10% · 11–25 → 25% · 26–50 → 50% · 51–75 → 70% · 76–100 → 85% · 101–150 → 95% · 151 ou mais → 100%</Text>
+                <Text size="sm" c="dimmed">Nos níveis 1 a 4, os equipamentos valem 1×, 1,5×, 2× e 3× os pontos originais. Uma espada de metal negro no nível 4 vale 150 pontos, com 95% de chance básica.</Text>
+              </details>
+              <SimpleGrid cols={{ base: 2, sm: 4 }}>
+                {field(4, 'Multiplicador (%)')}
+                {field(7, 'Intervalo (min)')}
+                {field(8, 'Máximo de peixes')}
+                {field(9, 'Tempo máximo (s)')}
+              </SimpleGrid>
+              <Divider label="Chuva de Peixes · Outras fontes" labelPosition="left" />
+              <Text size="sm" c="dimmed">Após a vitória, a chuva aguarda o despertar, o primeiro movimento de um participante e 5 s sem perigo. Cada bênção bem-sucedida na Forja de Potencial pode render uma chuva lendária com 35 peixes raros de qualidade 3 a 5 em 40 s.</Text>
+              <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                {field(10, 'Chance após vencer um chefe (%)')}
+                {field(11, 'Chance por bênção de equipamento (%)')}
+              </SimpleGrid>
+              <Divider label="Chuva de Peixes · Início manual" labelPosition="left" />
+              <SimpleGrid cols={2}>
+                {field(5, 'Peixes')}
+                {field(6, 'Duração (s)')}
+              </SimpleGrid>
+            </>
+          ) : (
+            <>
+              <Divider label="Chuva de Peixes" labelPosition="left" />
+              <Text size="sm" c="dimmed">A oferta define a chance básica de 10%, 25%, 50% ou 100%. Um multiplicador de 50% reduz cada chance à metade. O intervalo entre chuvas automáticas vale para todo o mundo.</Text>
+              <SimpleGrid cols={{ base: 2, sm: 4 }}>
+                {field(4, 'Multiplicador (%)')}
+                {field(5, 'Peixes')}
+                {field(6, 'Duração (s)')}
+                {field(7, 'Intervalo (min)')}
+              </SimpleGrid>
+              {settings.length === 10 && (
+                <>
+                  <Text size="sm" c="dimmed">Peixes e duração acima valem para o início manual. As chuvas por oferenda variam de acordo com o peso dos itens, até os limites abaixo.</Text>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    {field(8, 'Máximo de peixes por oferenda')}
+                    {field(9, 'Tempo máximo por oferenda (s)')}
+                  </SimpleGrid>
+                </>
+              )}
+            </>
+          )}
           {changed && <Alert color="straw">As regras mudaram no servidor. Feche e abra novamente para revisar os novos valores.</Alert>}
           <Group justify="flex-end">
             <Button variant="default" disabled={saving} onClick={close}>Cancelar</Button>

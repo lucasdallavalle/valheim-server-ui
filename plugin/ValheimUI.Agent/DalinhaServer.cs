@@ -77,6 +77,13 @@ namespace ValheimUI.Agent
                 else if (phase != Returning) BeginReturn(Aborted, now);
                 return new CommandResult { Ok = true, Message = "Cancelamento solicitado." };
             }
+            string biome = "all";
+            if (verb == "encounter" && sceneId != null && sceneId.StartsWith("fish:", StringComparison.Ordinal))
+            {
+                biome = sceneId.Substring(5);
+                if (!FishRain.Known(biome)) return Error("Bioma inválido.");
+                sceneId = "fish";
+            }
             if (verb == "dalinha") sceneId = "dalinha";
             else if (verb != "encounter" || sceneId == "dalinha") return Error("Evento inválido.");
             if (settings == null || !settings.Enabled(sceneId)) return Error("Evento desabilitado ou desconhecido.");
@@ -93,6 +100,7 @@ namespace ValheimUI.Agent
             if (travel && (!ZoneSystem.instance.GetLocationIcon("StartTemple", out temple) || (clear && Danger(temple))))
                 return Error("Pedras iniciais indisponíveis ou em perigo.");
             eventId = sceneId;
+            rain = sceneId == "fish" ? FishRain.Manual(biome, settings) : null;
             trialArrived = false;
             weather = clear && sceneId == "dalinha" ? new DalinhaWeather() : null;
             target = selected;

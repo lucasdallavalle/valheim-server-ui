@@ -3,6 +3,7 @@ import {
   IconArchive,
   IconCalendar,
   IconFlame,
+  IconActivity,
   IconLayoutDashboard,
   IconMap2,
   IconPuzzle,
@@ -20,6 +21,7 @@ const INSTANCE_TABS = [
   'config',
   'players',
   'events',
+  'performance',
   'worlds',
   'backups',
   'mods',
@@ -28,7 +30,7 @@ const INSTANCE_TABS = [
 export type InstanceTab = (typeof INSTANCE_TABS)[number]
 
 export function instanceTabs(isAdmin: boolean): readonly InstanceTab[] {
-  return isAdmin ? INSTANCE_TABS : INSTANCE_TABS.filter((tab) => tab !== 'events')
+  return isAdmin ? INSTANCE_TABS : INSTANCE_TABS.filter((tab) => tab !== 'events' && tab !== 'performance')
 }
 
 export function isInstanceTab(t: string): t is InstanceTab {
@@ -43,6 +45,7 @@ export const INSTANCE_TAB_LABELS: Record<InstanceTab, string> = {
   config: 'Config',
   players: 'Players',
   events: 'Eventos',
+  performance: 'Performance',
   worlds: 'Worlds',
   backups: 'Backups',
   mods: 'Mods',
@@ -57,6 +60,7 @@ export const INSTANCE_TAB_ICONS: Record<InstanceTab, typeof IconLayoutDashboard>
   config: IconAdjustments,
   players: IconUsers,
   events: IconFlame,
+  performance: IconActivity,
   worlds: IconWorld,
   backups: IconArchive,
   mods: IconPuzzle,

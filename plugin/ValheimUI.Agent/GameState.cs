@@ -43,6 +43,7 @@ namespace ValheimUI.Agent
         /// <summary>The running random event (raid) as JSON, or null.</summary>
         public string EventJson;
         public string DalinhaJson;
+        public string PerformanceJson;
         public DateTime CapturedAt;
 
         public string ToJson(string agentVersion, string gameVersion, double uptimeSeconds, List<Ping> pings = null)
@@ -53,6 +54,7 @@ namespace ValheimUI.Agent
             w.Prop("game_version", gameVersion);
             w.Prop("uptime_seconds", uptimeSeconds);
             w.Prop("ready", Ready);
+            if (PerformanceJson != null) w.Name("performance").Raw(PerformanceJson);
             if (DalinhaJson != null) w.Name("dalinha").Raw(DalinhaJson);
             w.Prop("captured_at", CapturedAt.ToUniversalTime().ToString("o"));
             w.Name("world").BeginObject();

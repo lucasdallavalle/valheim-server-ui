@@ -22,6 +22,7 @@ const SurvivalTab = lazy(() => import('../survival/SurvivalTab').then((m) => ({ 
 const ConfigTab = lazy(() => import('./ConfigTab').then((m) => ({ default: m.ConfigTab })))
 const PlayersTab = lazy(() => import('./PlayersTab').then((m) => ({ default: m.PlayersTab })))
 const EventsTab = lazy(() => import('./EventsTab').then((m) => ({ default: m.EventsTab })))
+const PerformanceTab = lazy(() => import('./PerformanceTab').then((m) => ({ default: m.PerformanceTab })))
 const WorldsTab = lazy(() => import('./WorldsTab').then((m) => ({ default: m.WorldsTab })))
 const BackupsTab = lazy(() => import('./BackupsTab').then((m) => ({ default: m.BackupsTab })))
 const ModsTab = lazy(() => import('./ModsTab').then((m) => ({ default: m.ModsTab })))
@@ -84,7 +85,7 @@ export function InstancePage() {
         value={tab}
         onChange={(t) => navigate(`/instances/${id}/${t ?? 'overview'}`)}
         keepMounted={false}
-        classNames={{ list: classes.list, tab: classes.tab, tabLabel: classes.tabLabel }}
+        classNames={{ list: classes.list, tab: classes.tab, tabLabel: classes.tabLabel, tabSection: classes.tabSection }}
       >
         <Box visibleFrom="sm" style={{ overflowX: 'auto' }}>
           <Tabs.List style={{ flexWrap: 'nowrap' }}>
@@ -130,6 +131,7 @@ export function InstancePage() {
           <Tabs.Panel value="config" pt="md"><ConfigTab id={id} /></Tabs.Panel>
           <Tabs.Panel value="players" pt="md"><PlayersTab id={id} /></Tabs.Panel>
           {hasRole('admin') && <Tabs.Panel value="events" pt="md"><EventsTab key={id} id={id} /></Tabs.Panel>}
+          {hasRole('admin') && <Tabs.Panel value="performance" pt="md"><PerformanceTab key={id} id={id} /></Tabs.Panel>}
           <Tabs.Panel value="worlds" pt="md"><WorldsTab id={id} /></Tabs.Panel>
           <Tabs.Panel value="backups" pt="md"><BackupsTab id={id} /></Tabs.Panel>
           <Tabs.Panel value="mods" pt="md"><ModsTab id={id} /></Tabs.Panel>

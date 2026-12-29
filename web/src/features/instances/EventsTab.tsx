@@ -10,7 +10,7 @@ import { EmptyState, LoadError, SectionCard, StatusPill } from '../../ui'
 import { useAgentCommand, useDalinhaAgent } from '../agent/useAgent'
 import { ForbiddenPage } from '../system'
 import { EncounterSettings } from './EncounterSettings'
-import { encounters, parseSettings } from './encounters'
+import { encounters, fishingRegions, parseSettings } from './encounters'
 import classes from './EventsTab.module.css'
 
 type Phase = Schemas['DalinhaStatus']['phase']
@@ -55,6 +55,7 @@ export function EventsTab({ id }: { id: string }) {
   const admin = hasRole('admin')
   const agent = useDalinhaAgent(admin ? id : '')
   const command = useAgentCommand(id)
+  const [biome, setBiome] = useState('all')
   const [choice, setChoice] = useState('dalinha')
   const [token, setToken] = useState<string | null>(null)
 
@@ -89,6 +90,8 @@ export function EventsTab({ id }: { id: string }) {
   const chosen = locked ? event.event || 'dalinha' : settings ? choice : 'dalinha'
   const index = encounters.findIndex(([key]) => key === chosen)
   const enabled = index >= 0 && !!(mask & (1 << index))
+  const canChooseBiome = chosen === 'fish' && settings !== null && settings.length >= 10
+  const region = fishingRegions.find((item) => item.value === biome)
   const dalinha = chosen === 'dalinha'
   const title = encounters[index]?.[1] ?? 'Evento em andamento'
   const recent = encounters.find(([key]) => key === event.event)?.[1]
@@ -130,6 +133,10 @@ export function EventsTab({ id }: { id: string }) {
               }))}
               onChange={(value) => { if (value) setChoice(value) }}
             />
+          )}
+          {canChooseBiome && !locked && (
+            <Select label="Bioma da chuva" data={fishingRegions} value={biome} allowDeselect={false}
+              disabled={command.isPending} onChange={(value) => setBiome(value ?? 'all')} />
           )}
           {settings && !enabled && !locked && <Text size="sm" c="dimmed">Ative este evento em Configurar eventos para iniciá-lo.</Text>}
           {phase !== 'idle' && (
@@ -177,7 +184,7 @@ export function EventsTab({ id }: { id: string }) {
                   if (!selected?.dalinha_token || !enabled) return
                   command.mutate(dalinha
                     ? { command: 'dalinha', target: selected.dalinha_token }
-                    : { command: 'encounter', target: selected.dalinha_token, message: chosen }, {
+                    : { command: 'encounter', target: selected.dalinha_token, message: canChooseBiome && biome !== 'all' ? 'fish:' + biome : chosen }, {
                     onSuccess: (res) => { if (res.ok) setToken(null) },
                   })
                 }}
@@ -206,10 +213,19 @@ export function EventsTab({ id }: { id: string }) {
               <IconPlayerPlay size={18} aria-hidden />
               <Text fw={600} size="sm">{locked ? 'Em andamento' : 'Início manual'}</Text>
             </Group>
-            <Text size="sm">{encounters[index]?.[2]}</Text>
+            {canChooseBiome && !locked ? (
+              <Stack gap={6}>
+                <Text size="sm" fw={600}>{region?.fish} · {settings[5]} peixes em {settings[6]} s</Text>
+                <Text size="sm">A chuva começa perto do jogador, mesmo fora do bioma escolhido. Recolha os peixes antes que a tempestade acabe.</Text>
+                <Text size="sm" c="dimmed">No Obliterador, os pontos da oferta definem {settings.length === 12 ? 'a chance, ' : ''}a quantidade e a duração. Oferendas de vários biomas misturam espécies. Limites atuais de {settings[8]} peixes e {settings[9]} segundos.</Text>
+                {settings.length === 12 && (
+                  <Text size="sm" c="dimmed">Depois de vencer um chefe, a chuva pode começar perto do primeiro participante que acordar e se mover em segurança. Essa comemoração independe do intervalo do Obliterador.</Text>
+                )}
+              </Stack>
+            ) : <Text size="sm">{locked && chosen === 'fish' ? 'Recolha os peixes antes que a tempestade acabe.' : encounters[index]?.[2]}</Text>}
             {!locked && (
               <Text size="sm" c="dimmed">
-                O início manual ignora o sorteio, o bioma e as condições de ativação automática. A proteção contra combate continua valendo.
+                O início manual dispensa o sorteio e os requisitos de ativação automática. A proteção contra combate continua valendo.
               </Text>
             )}
           </Stack>

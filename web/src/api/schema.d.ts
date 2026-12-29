@@ -2826,6 +2826,46 @@ export interface paths {
         };
         trace?: never;
     };
+    "/instances/{instanceId}/agent/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["instanceId"];
+            };
+            cookie?: never;
+        };
+        /** Recent host and game performance samples */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: components["parameters"]["instanceId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Oldest first, details for the most recent sample only. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Performance"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instances/{instanceId}/agent": {
         parameters: {
             query?: never;
@@ -2883,7 +2923,7 @@ export interface paths {
         put?: never;
         /**
          * Run a command through the agent
-         * @description Only administrators may send dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For encounter_config send only the settings CSV in message. The server agent runs the event without a client plugin. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
+         * @description Only administrators may send cleanup commands or dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For manual fish rain use fish for all species or fish followed by a colon and one of meadows, forest, swamp, mountain, plains, mistlands, ashlands, ocean or deepnorth. Cleanup run and enable need the latest preview token as target. Preview and disable take no arguments. For encounter_config send only the settings CSV in message. The server agent runs the event without a client plugin. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
          */
         post: {
             parameters: {
@@ -5009,7 +5049,7 @@ export interface components {
             participants?: components["schemas"]["DalinhaParticipant"][] | null;
             /** @description Current or most recent encounter ID */
             event?: string;
-            /** @description CSV of enabled mask, automatic flag, coal multiplier, gear flag, rain chance percentage, fish count, duration seconds and cooldown minutes */
+            /** @description CSV of enabled mask, automatic flag, coal multiplier, gear flag, offering chance multiplier, manual count, manual duration seconds, offering cooldown minutes, optional offering count and duration limits, then optional boss and successful forge chances in percent */
             settings?: string;
             run_id?: string;
             target_name?: string;
@@ -5042,6 +5082,56 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        Performance: {
+            connected: boolean;
+            samples: components["schemas"]["PerfSample"][];
+            backup?: components["schemas"]["BackupPerf"];
+            saves: components["schemas"]["SavePerf"][];
+        };
+        PerfSample: {
+            /** Format: date-time */
+            at: string;
+            online: number;
+            game?: components["schemas"]["GamePerf"];
+            cpu_pct?: number;
+            steal_pct?: number;
+            cores?: number[];
+            ram_total_mb?: number;
+            ram_used_mb?: number;
+        };
+        GamePerf: {
+            /** Format: date-time */
+            sampled_at: string;
+            window_s: number;
+            frame_ms: number;
+            peak_ms: number;
+            hitches: number;
+            agent_ms: number;
+            events_ms: number;
+            map_ms: number;
+            objects: number;
+            mods: string[];
+            players: components["schemas"]["PerfPlayer"][];
+        };
+        PerfPlayer: {
+            name: string;
+            latency_ms?: number;
+            nearby?: number;
+            send_bps?: number;
+            recv_bps?: number;
+        };
+        SavePerf: {
+            /** Format: date-time */
+            at: string;
+            duration_ms: number;
+            prepare_ms?: number;
+        };
+        BackupPerf: {
+            /** Format: date-time */
+            finished_at: string;
+            duration_ms: number;
+            result: string;
+        };
         AgentInfo: {
             /** @description The plugin is present in BepInEx/plugins */
             installed: boolean;
@@ -5061,7 +5151,7 @@ export interface components {
         };
         AgentCommandRequest: {
             /** @enum {string} */
-            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop" | "dalinha" | "dalinha_abort" | "encounter" | "encounter_config";
+            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop" | "dalinha" | "dalinha_abort" | "encounter" | "encounter_config" | "cleanup_preview" | "cleanup_run" | "cleanup_enable" | "cleanup_disable";
             /** @description Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits. */
             target?: string;
             /** @description Text shown to every player (broadcast */
@@ -5207,6 +5297,28 @@ export interface components {
             size?: number;
             /** @description Re-render even when a cached image exists */
             force?: boolean;
+        };
+        CleanupReport: {
+            world: string;
+            enabled: boolean;
+            token?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            observed: number;
+            eligible: number;
+            items: {
+                name: string;
+                stacks: number;
+                units: number;
+            }[];
+            history: {
+                /** Format: date-time */
+                at: string;
+                source: string;
+                removed: number;
+                units: number;
+                skipped: number;
+            }[];
         };
         AgentCommandResult: {
             ok: boolean;
