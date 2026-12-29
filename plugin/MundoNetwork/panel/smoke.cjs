@@ -22,7 +22,8 @@ try{
 
  console.log(await p.locator("nav").evaluateAll(els=>els.map(e=>e.className)),(await p.locator("body").innerText()).slice(0,160));
  await p.getByRole('button',{name:"Desempenho de rede"}).click()
- await p.locator("#players").getByText('<b>Player</b>').waitFor();
+ await p.locator("#players").getByText('<b>Player</b>',{exact:true}).waitFor();
+ await p.locator("#players").getByText(/Pico da fila/).waitFor();
  await p.locator("#adaptive").uncheck();await p.locator("#save").click();
  await p.locator("#status").filter({hasText:/Revisão 2/}).waitFor();
  if(saved.adaptive || !saved.pace)throw Error("switch")

@@ -3,6 +3,13 @@ using MundoNetwork;
 class Tests {
     static void Check(bool v) { if(!v) throw new Exception("policy failed"); }
     public static void Main() {
+        Check(!Policy.LinkPressure(false,100,8193,0,0));
+        Check(!Policy.LinkPressure(false,null,null,null,null));
+        Check(Policy.LinkPressure(true,36,0,100,100));
+        Check(Policy.LinkPressure(true,1,0,94,100));
+        Check(!Policy.LinkPressure(true,1,0,100,100));
+        Check(!Policy.AllowExtraWork(false,true,0) && !Policy.AllowExtraWork(true,false,0));
+        Check(!Policy.AllowExtraWork(false,false,8193) && Policy.AllowExtraWork(false,false,70));
         Check(Policy.Budget(false,0,6000,100,1)==10240);
         Check(Policy.Budget(true,0,6000,100,1)==14336);
         Check(Policy.Budget(true,2049,6000,0,1)==10240);

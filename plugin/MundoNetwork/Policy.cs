@@ -8,6 +8,12 @@ namespace MundoNetwork {
 
     public static class Policy {
         public const int Native = 10240;
+        public static bool LinkPressure(bool sampled, double? delay, int? pending, double? quality, double? remote) {
+            return sampled && (delay>35 || pending>8192 || quality<95 || remote<95);
+        }
+        public static bool AllowExtraWork(bool overloaded, bool linkPressure, int queued) {
+            return !overloaded && !linkPressure && queued>=0 && queued<=Native-2048;
+        }
         // Never grant more than the measured in-flight bytes. Pending traffic still counts.
         public static int Budget(bool enabled, int pending, int flight, long queueUs, float quality) {
             if (!enabled || pending < 0 || flight <= 0 || queueUs < 0 ||

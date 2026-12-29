@@ -93,9 +93,9 @@ func collect() {
 			Active   bool
 			Settings Settings
 			Rows     []struct {
-				Queue, Blocked, Backlog int
-				Gap                     float64
-				Steam                   *Link
+				Queue, QueuePeak, Blocked, Backlog int
+				Gap                                float64
+				Steam                              *Link
 			}
 		}
 		if load("live", &row) != nil || !row.Active || row.At <= last || time.Now().Unix()-row.At > 10 {
@@ -104,7 +104,7 @@ func collect() {
 		last = row.At
 		p := Point{At: row.At, Peak: row.Peak, Players: len(row.Rows), Revision: row.Settings.Revision}
 		for _, r := range row.Rows {
-			p.Queue = max(p.Queue, r.Queue)
+			p.Queue = max(p.Queue, r.Queue, r.QueuePeak)
 			p.Blocked += r.Blocked
 			p.Gap = max(p.Gap, r.Gap)
 			p.Backlog = max(p.Backlog, r.Backlog)

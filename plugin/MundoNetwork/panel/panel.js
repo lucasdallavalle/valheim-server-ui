@@ -110,6 +110,11 @@
     if(!live.rows.length){table.textContent='Sem jogadores conectados.';return}
     for(const p of live.rows){
       const s=p.steam||{}
+      const summary=document.createElement('p')
+      const link=p.steam?(p.restricted?'Proteção da conexão ativa':'Steam disponível'):'Steam sem leitura · orçamento padrão'
+      summary.textContent=p.name+' · '+link+' · Pico da fila: '+fmt(p.queuePeak)+' B'
+      summary.style.marginTop='14px'
+      table.append(summary)
       const data=[['Jogador',p.name],['Ping / variação (ms)',fmt(s.ping)+' / '+fmt(s.jitter,1)],['Qualidade local / remota (%)',fmt(s.quality,1)+' / '+fmt(s.remote,1)],['Envio / entrada (KiB/s)',fmt(s.send/1024,1)+' / '+fmt(s.receive/1024,1)],['Fila / orçamento (B)',fmt(p.queue)+' / '+fmt(p.budget)],['Espera (ms)',fmt(s.delay,1)],['Pendentes / em trânsito (B)',fmt(s.pending)+' / '+fmt(s.flight)],['Bloqueios',fmt(p.blocked)]]
       const grid=rows=>{const t=document.createElement('table');for(const head of [true,false]){const tr=t.insertRow();for(const pair of rows){const cell=document.createElement(head?'th':'td');cell.textContent=pair[head?0:1];tr.append(cell)}}table.append(t)}
       grid(data)

@@ -13,11 +13,11 @@ using UnityEngine;
 using Peer = ZDOMan.ZDOPeer;
 
 namespace MundoNetwork {
-[BepInPlugin("local.mundonetwork.server","MundoNetwork","1.0.0")]
+[BepInPlugin("local.mundonetwork.server","MundoNetwork","1.0.1")]
 public sealed class Network : BaseUnityPlugin {
     const string Build="2bfd70a8-21e9-4fd5-899c-1519ab82ec2f";
     const string Root="/var/lib/valheim/instances/lab-vanilla/network/";
-    static readonly FieldInfo Handle=AccessTools.Field(typeof(ZSteamSocket),"m_con");
+    [ThreadStatic] static Stats sampling;
     static readonly Dictionary<ZNetPeer,Stats> stats=new Dictionary<ZNetPeer,Stats>();
     static Settings cfg=new Settings();
     static bool active,pressure;
@@ -39,19 +39,12 @@ public sealed class Network : BaseUnityPlugin {
         internal float previous,lastSample=-1;
         internal int? lastPing;
         internal int allowance=Policy.Native;
-        internal bool valid;
-        internal void Sample(ZNetPeer p,float now) {
-            if(now-lastSample<.25f)return;
-            lastSample=now;
-            valid=false;
-            allowance=Policy.Native;
-            var socket=p.m_socket as ZSteamSocket;
-            if(socket==null || Handle==null)return;
-            var h=(HSteamNetConnection)Handle.GetValue(socket);
-            var status=new SteamNetConnectionRealTimeStatus_t();
-            var lane=new SteamNetConnectionRealTimeLaneStatus_t();
-            if(SteamGameServerNetworkingSockets.GetConnectionRealTimeStatus(h,ref status,0,ref lane)!=EResult.k_EResultOK)return;
+        internal bool valid,restricted;
+        internal int queuePeak;
+        internal string source="waiting";
+        internal void Record(SteamNetConnectionRealTimeStatus_t status) {
             valid=true;
+            source="Steam";
             ping=status.m_nPing>=0?(int?)status.m_nPing:null;
             if(ping.HasValue && lastPing.HasValue)
                 jitter=(jitter??0)*.8+Math.Abs(ping.Value-lastPing.Value)*.2;
@@ -72,6 +65,7 @@ public sealed class Network : BaseUnityPlugin {
         if(typeof(ZDOMan).Module.ModuleVersionId.ToString()!=Build){Logger.LogError("Unsupported game assembly");return;}
         harmony=new Harmony("local.mundonetwork.server");
         try {
+            harmony.Patch(AccessTools.Method(typeof(ZSteamSocket),"GetSendQueueSize"),transpiler:Method("TapStatus"));
             Hook("SendZDOToPeers2","Schedule",null,null);
             Hook("SendZDOs","Before","After","Limits");
             Hook("CreateSyncList",null,"Prioritize",null);
@@ -97,6 +91,48 @@ public sealed class Network : BaseUnityPlugin {
         if(!stats.TryGetValue(p,out s)) stats[p]=s=new Stats();
         return s;
     }
+    // Observe the Steam read made by the game itself, even under an ISocket decorator.
+    static IEnumerable<CodeInstruction> TapStatus(IEnumerable<CodeInstruction> code){
+        int found=0;
+        foreach(var op in code){
+            if(op.Calls(AccessTools.Method(typeof(SteamGameServerNetworkingSockets),"GetConnectionRealTimeStatus"))){
+                found++;
+                op.operand=AccessTools.Method(typeof(Network),"ReadStatus");
+            }
+            yield return op;
+        }
+        if(found!=1)throw new InvalidOperationException("Unknown Steam queue reader");
+    }
+    public static EResult ReadStatus(HSteamNetConnection h,ref SteamNetConnectionRealTimeStatus_t status,int lanes,ref SteamNetConnectionRealTimeLaneStatus_t lane){
+        var result=SteamGameServerNetworkingSockets.GetConnectionRealTimeStatus(h,ref status,lanes,ref lane);
+        var target=sampling;
+        if(target!=null){
+            try {
+                if(result==EResult.k_EResultOK)target.Record(status);
+                else target.source=result.ToString();
+            }catch(Exception){target.valid=false;target.source="sample-error";target.allowance=Policy.Native;}
+        }
+        return result;
+    }
+    public static int Queue(ISocket socket,Peer peer,bool flush){
+        if(!active || flush)return socket.GetSendQueueSize();
+        var s=Entry(peer.m_peer);
+        float now=Time.realtimeSinceStartup;
+        if(now-s.lastSample>=.25f){
+            s.lastSample=now;
+            s.valid=false;
+            s.allowance=Policy.Native;
+            s.source=socket.GetType().Name;
+            sampling=s;
+        }
+        try {s.queue=socket.GetSendQueueSize();}
+        finally {sampling=null;}
+        s.queuePeak=Math.Max(s.queuePeak,s.queue);
+        s.restricted=Policy.LinkPressure(s.valid,s.delay,s.pending,s.quality,s.remote);
+        s.budget=cfg.adaptive && !pressure && !s.restricted && s.valid?s.allowance:Policy.Native;
+        if(s.queue>s.budget-2048)s.blocked++;
+        return s.queue;
+    }
     static void Before(Peer peer,bool flush,int ___m_zdosSent){
         if(!active || flush)return;
         try {
@@ -104,10 +140,6 @@ public sealed class Network : BaseUnityPlugin {
             var s=Entry(p);
             float now=Time.realtimeSinceStartup;
             s.before=___m_zdosSent;s.planned=0;
-            s.Sample(p,now);
-            s.budget=cfg.adaptive && !pressure?s.allowance:Policy.Native;
-            s.queue=p.m_socket.GetSendQueueSize();
-            if(s.queue>s.budget-2048)s.blocked++;
             if(cfg.cadence){
                 s.attempts++;
                 if(s.previous>0)s.gap=Math.Max(s.gap,(now-s.previous)*1000);
@@ -128,8 +160,16 @@ public sealed class Network : BaseUnityPlugin {
         return active && cfg.adaptive && !flush && stats.TryGetValue(peer.m_peer,out s)?s.budget:Policy.Native;
     }
     static IEnumerable<CodeInstruction> Limits(IEnumerable<CodeInstruction> instructions){
-        int count=0;
+        int count=0,reads=0;
         foreach(var op in instructions){
+            if(op.Calls(AccessTools.Method(typeof(ISocket),"GetSendQueueSize"))){
+                reads++;
+                op.opcode=OpCodes.Ldarg_1;op.operand=null;
+                yield return op;
+                yield return new CodeInstruction(OpCodes.Ldarg_2);
+                yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(Network),"Queue"));
+                continue;
+            }
             if(op.opcode==OpCodes.Ldc_I4 && (int)op.operand==Policy.Native){
                 count++;
                 op.opcode=OpCodes.Ldarg_1;op.operand=null;
@@ -138,7 +178,7 @@ public sealed class Network : BaseUnityPlugin {
                 yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(Network),"Limit"));
             }else yield return op;
         }
-        if(count!=2)throw new InvalidOperationException("Unexpected ZDO send budget");
+        if(count!=2 || reads!=1)throw new InvalidOperationException("Unexpected ZDO send budget");
     }
     static void Prioritize(Peer peer,List<ZDO> toSync,List<ZDO> ___m_tempSectorObjects){
         if(!active)return;
@@ -152,7 +192,7 @@ public sealed class Network : BaseUnityPlugin {
                 s.ownedNearby=count;
                 s.counted=Time.realtimeSinceStartup;
             }
-            if(!cfg.priority || pressure || toSync.Count<2)return;
+            if(!cfg.priority || !Policy.AllowExtraWork(pressure,s.restricted,s.queue) || toSync.Count<2)return;
             // Bounded promotion, no crossing native priority classes, forced sends or stale objects.
             var pos=peer.m_peer.GetRefPos();
             int end=Math.Min(96,toSync.Count);
@@ -212,11 +252,10 @@ public sealed class Network : BaseUnityPlugin {
             if(active)foreach(var p in peers){
                 if(p==null || !p.IsReady() || p.m_socket==null)continue;
                 var s=Entry(p);
-                s.Sample(p,now);
-                if(!s.valid || s.delay>35 || s.pending>8192 || s.quality<95 || s.remote<95)pressure=true;
+                if(now-s.lastSample>2){s.valid=false;s.source="stale";s.allowance=Policy.Native;}
                 rows.Add(new {name=p.m_playerName,steam=s.valid?new{s.ping,s.pending,s.flight,s.delay,s.quality,s.remote,s.send,s.receive,s.rate,s.jitter}:null,
-                    s.ownedNearby,s.backlog,s.queue,s.budget,s.blocked,s.candidates,s.batches,s.attempts,s.gap});
-                s.backlog=s.attempts=s.batches=s.blocked=s.candidates=0;s.gap=0;
+                    s.source,s.restricted,s.ownedNearby,s.backlog,s.queue,s.queuePeak,s.budget,s.blocked,s.candidates,s.batches,s.attempts,s.gap});
+                s.queuePeak=s.backlog=s.attempts=s.batches=s.blocked=s.candidates=0;s.gap=0;
             }
             else stats.Clear();
             var snapshot=new {at=Now,settings=cfg,active,fault,pressure,window=now-start,peak,memory,rows,

@@ -38,9 +38,14 @@ pendente quando o mundo estiver parado ou o plugin não confirmar a aplicação.
   limpezas permanecem nativas. O pico medido nos 15 segundos seguintes
   inclui outras atividades e não indica sozinho o tempo bloqueado.
 
-A proteção evita a antecipação e o orçamento ampliado e pausa a priorização
-na janela seguinte a frame acima de 100 ms, conexão sem amostra válida,
-espera acima de 35 ms, mais de 8 KiB pendentes ou qualidade abaixo de 95%.
+A proteção global evita a antecipação e o orçamento ampliado e pausa a priorização
+na janela seguinte a um frame acima de 100 ms. A partir da versão 1.0.1,
+espera acima de 35 ms, mais de 8 KiB pendentes ou qualidade abaixo de 95%
+restringem o orçamento e a prioridade apenas da conexão afetada.
+Sem leitura Steam, a conexão usa o orçamento nativo e o agendamento continua.
+A amostra reutiliza a consulta do próprio jogo sem depender do tipo do socket
+externo. O histórico registra o maior valor de fila por janela. Valores
+anteriores à atualização consideravam somente a última leitura de cada conexão.
 O modo nativo desliga os ajustes e as medições por jogador. Os hooks continuam
 instalados para permitir reativação. Falha interna registrada suspende os ajustes
 até nova revisão ou nova partida. O painel exibe falha ou ausência de sinal.
