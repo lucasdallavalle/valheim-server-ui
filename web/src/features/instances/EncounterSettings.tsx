@@ -43,7 +43,7 @@ export function EncounterSettings({ cinematic, dialogue, settings, saving, onSav
           </SimpleGrid>
           {cinematic && <Text size="sm" c="dimmed">
             {dialogue
-              ? 'Os 18 eventos usam EnfermeirosDoSus 1.4.0 para exibir quem fala e tocar os efeitos sonoros.'
+              ? 'Os 18 eventos usam EnfermeirosDoSus 1.4.0 ou posterior para exibir quem fala e tocar os efeitos sonoros. A opção de conquistas da Steam exige 1.5.0.'
               : 'As quatro cenas novas e o julgamento cinematográfico usam EnfermeirosDoSus 1.3.0.'}{' '}
             Desativar a Experiência de Quase Morte cancela os agendamentos.
           </Text>}

@@ -677,6 +677,8 @@ test('cleanup rejects expired previews and never retries a refused deletion', as
 async function mockModSettings(page: Page, role: Role) {
   const { errors } = await mockManager(page, role)
   const name = 'randyknapp.mods.equipmentandquickslots.cfg'
+  const craft = 'local.mundo.craftsync.cfg'
+  let allow = 'false'
   const calls: unknown[] = []
   let reads = 0
   let value = 'false'
@@ -686,10 +688,24 @@ async function mockModSettings(page: Page, role: Role) {
     const url = new URL(r.request().url()).pathname
     if (url.endsWith('/mods')) return r.fulfill({ json: {
       bepinex: { installed: true, enabled: true }, mods: [
+        { id: 9, name: 'MundoCraftSync', owner: 'Local', version: '1.5.0', source: 'manual', enabled: true },
         { id: 7, name: 'EquipmentAndQuickSlotsPlus', owner: 'NooblyCrew', version: '3.1.1', source: 'thunderstore', enabled: true },
       ],
     } })
-    if (url.endsWith('/configs')) return r.fulfill({ json: { files: [{ name }, {name:'Other.cfg'}] } })
+    if (url.endsWith('/configs')) return r.fulfill({ json: { files: [{ name }, {name:craft}, {name:'Other.cfg'}] } })
+    if (url.endsWith('/configs/' + craft)) {
+      reads++
+      if (r.request().method() === 'PUT') {
+        const body = r.request().postDataJSON()
+        calls.push(body)
+        allow = body.values[0].value
+      }
+      return r.fulfill({ json: {name:craft, format:'cfg', raw:'', entries:[
+        {section:'Balance',key:'QueenDaggerHealth',type:'Single',value:'0.15'},
+        {section:'Server',key:'AllowSteamAchievements',type:'Boolean',value:allow,default_value:'false'},
+        {section:'Server',key:'RequireClients',type:'Boolean',value:'true'},
+      ]} })
+    }
     if (!url.endsWith(name)) return r.fallback()
     reads++
     if (r.request().method() === 'PUT') {
@@ -741,6 +757,36 @@ test('mod settings keep viewer away from config contents', async ({page}) => {
   const {errors,reads} = await mockModSettings(page,'viewer')
   await expect(page.getByRole('combobox',{name:'Buscar mod ou arquivo'})).toBeDisabled()
   await expect(page.getByRole('button',{name:/Configurar Equipment/})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:/Configurar MundoCraftSync/})).toHaveCount(0)
   expect(reads()).toBe(0)
+  expect(errors).toEqual([])
+})
+
+test('v26 saves only the Steam session policy and restores the player rule', async ({page},info) => {
+  const {errors,calls} = await mockModSettings(page,'admin')
+  const open = page.getByRole('button',{name:/Configurar MundoCraftSync/})
+  await open.click()
+  const dialog = page.getByRole('dialog')
+  const option = dialog.getByRole('switch',{name:'Permitir conquistas da Steam'})
+  await expect(option).not.toBeChecked()
+  await expect(dialog.getByText(/1\.5\.0/)).toBeVisible()
+  await dialog.getByLabel('Buscar ajuste').fill('conquistas')
+  await expect(dialog.getByText('RequireClients')).toHaveCount(0)
+  await option.check()
+  await page.screenshot({path:info.outputPath('steam-v26.png'),animations:'disabled'})
+  const save = dialog.getByRole('button',{name:'Salvar'})
+  await save.click()
+  await expect(dialog.getByText('Alterações pendentes')).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await open.click()
+  await dialog.getByLabel('Buscar ajuste').fill('AllowSteamAchievements')
+  await expect(option).toBeChecked()
+  await option.uncheck()
+  await save.click()
+  await expect(dialog.getByText('Alterações pendentes')).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  expect(calls).toEqual(['true','false'].map(value => ({values:[{section:'Server',key:'AllowSteamAchievements',value}]})))
   expect(errors).toEqual([])
 })

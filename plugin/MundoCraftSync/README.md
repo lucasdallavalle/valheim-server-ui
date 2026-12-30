@@ -1,9 +1,9 @@
-﻿# EnfermeirosDoSus v25 · MundoCraftSync 1.4.0
+﻿# EnfermeirosDoSus v26 · MundoCraftSync 1.5.0
 
 ## Jogadores
 
-Use o modpack 1.4.0 com dependências em um perfil novo ou instale manualmente.
-No modo manual, importe MundoFeraDimais-v25.r2z e extraia o ZIP Cliente na raiz
+Use o modpack 1.5.0 com dependências em um perfil novo ou instale manualmente.
+No modo manual, importe MundoFeraDimais-v26.r2z e extraia o ZIP Cliente na raiz
 do perfil. Quem já tem um perfil v22 funcional pode substituir somente a DLL.
 Não combine as duas formas. Existe uma única DLL MundoCraftSync.dll por perfil.
 É recomendável guardar o personagem antes da migração de um perfil antigo.
@@ -12,6 +12,20 @@ F8 encerra os efeitos da cena, libera a câmera e devolve o controle local.
 A viagem e as consequências do julgamento continuam no servidor. Há sons,
 escurecimento e movimento de câmera. O bloqueio termina antes da escolha entre
 acariciar e atacar. Em caso de perda de comandos há limites de tempo independentes.
+
+## Conquistas da Steam
+
+Em Mods, abra Configurar no MundoCraftSync e salve **Permitir conquistas da Steam**.
+A chave `[Server] AllowSteamAchievements` em `local.mundo.craftsync.cfg` começa desligada
+em uma instalação limpa. A VPS relê o arquivo em alguns segundos. O valor só se aplica
+depois da sincronização, com o jogador conectado à mesma sessão. Desligar a opção restaura
+a regra individual do jogo. O personagem mantém sua preferência salva. A opção não
+habilita comandos, não reduz a dificuldade exigida e não concede conquistas retroativas.
+Feche e reabra a lista de conquistas para atualizar o aviso após uma mudança.
+
+Teste a política com `csc /out:AchievementTests.exe AchievementSession26.cs AchievementTests.cs`
+e execute AchievementTests.exe. Em jogo, confira com um personagem sem a preferência
+individual ativa, desligue e religue a opção no painel e depois entre em um mundo local.
 
 ## Falas e efeitos
 
@@ -23,7 +37,7 @@ a Paternidade dura 20 s e o Observador avança mesmo quando o jogador fica parad
 
 ## Servidor
 
-Exige o painel e o agente com suporte aos 18 eventos, além do MundoCraftSync 1.4.0
+Exige o painel e o agente com suporte aos 18 eventos, além do MundoCraftSync 1.5.0
 no servidor e nos PCs. O identificador local.mundo.craftsync e o perfil de combate
 continuam os mesmos. Preserve RequireClients, VanillaAdrenaline e as demais regras
 da v23. Só aceite o pacote de cliente no diretório de plugins dos jogadores.

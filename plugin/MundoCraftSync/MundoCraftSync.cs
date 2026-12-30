@@ -7,7 +7,7 @@ using BepInEx.Configuration;
 using ConditionalConfigSync;
 using Sync = ConditionalConfigSync.ConditionalConfigSync;
 
-[BepInPlugin(Id, "Mundo Craft Sync", "1.4.0")]
+[BepInPlugin(Id, "Mundo Craft Sync", "1.5.0")]
 [BepInDependency("_shudnal.ConditionalConfigSync", "1.0.11")]
 [BepInDependency(Craft, "4.0.7")]
 public sealed partial class MundoCraftSync : BaseUnityPlugin
@@ -35,8 +35,8 @@ public sealed partial class MundoCraftSync : BaseUnityPlugin
         var required = Config.Bind("Server", "RequireClients", false,
             "Require Mundo Craft Sync on connecting clients. Read on startup.");
         sync = new Sync(Id) {
-            DisplayName = "Mundo Craft Sync", CurrentVersion = "1.4.0",
-            MinimumRequiredVersion = "1.4.0", ModRequired = required.Value,
+            DisplayName = "Mundo Craft Sync", CurrentVersion = "1.5.0",
+            MinimumRequiredVersion = "1.5.0", ModRequired = required.Value,
             AllowClientConfigUpdatesWhenUnlocked = false
         };
         sync.IsLocked = true;
@@ -49,7 +49,7 @@ public sealed partial class MundoCraftSync : BaseUnityPlugin
             "IgnoreShipContainers", "IgnoreWagonContainers", "IgnoreWoodChests", "IgnorePrivateChests",
             "IgnoreBlackMetalChests", "IgnoreReinforcedChests" })
             Register<bool>("Container Types", key);
-        InstallBalance(); InstallGains(); StartCinema(); balanceLast = File.GetLastWriteTimeUtc(Config.ConfigFilePath); last = File.GetLastWriteTimeUtc(file.ConfigFilePath);
+        InstallAchievements(); InstallBalance(); InstallGains(); StartCinema(); balanceLast = File.GetLastWriteTimeUtc(Config.ConfigFilePath); last = File.GetLastWriteTimeUtc(file.ConfigFilePath);
         sync.InitialSyncCompleted += Report;
         Report();
     }
@@ -78,7 +78,7 @@ public sealed partial class MundoCraftSync : BaseUnityPlugin
                 {
                     Config.Reload();
                     balanceLast = File.GetLastWriteTimeUtc(Config.ConfigFilePath);
-                    Logger.LogInfo("Adrenaline rules reloaded");
+                    Logger.LogInfo("Server settings reloaded");
                 }
             }
             var stamp = File.GetLastWriteTimeUtc(file.ConfigFilePath);

@@ -1,6 +1,13 @@
 # A Ascensão de Dalinha
 
-Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão dalinha-v25 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A v25 usa MundoCraftSync 1.4.0 na VPS e nos PCs. Instale o [EnfermeirosDoSus 1.4.0](https://thunderstore.io/c/valheim/p/EnfermeirosDoSus/EnfermeirosDoSus/) no perfil de cada jogador. F8 libera os controles e a câmera. O servidor continua responsável pelo julgamento e pelo retorno. Outros mods do mundo continuam com os próprios requisitos.
+Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão dalinha-v25 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A v26 mantém os eventos da v25 e usa MundoCraftSync 1.5.0 na VPS e nos PCs. Instale o [EnfermeirosDoSus 1.5.0](https://thunderstore.io/c/valheim/p/EnfermeirosDoSus/EnfermeirosDoSus/) no perfil de cada jogador. F8 libera os controles e a câmera. O servidor continua responsável pelo julgamento e pelo retorno. Outros mods do mundo continuam com os próprios requisitos.
+
+## Conquistas na v26
+
+Em **Mods → MundoCraftSync → Configurar**, salve **Permitir conquistas da Steam**.
+A opção vale enquanto o personagem está conectado e sincronizado. Desligada, respeita
+a preferência do personagem e as verificações normais do jogo. O agente de eventos
+continua com `scene_version = 25`. Os detalhes estão no [guia do mod](../plugin/MundoCraftSync/README.md).
 
 ## Eventos
 

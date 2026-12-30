@@ -118,7 +118,7 @@ export function EventsTab({ id }: { id: string }) {
     <SectionCard
       title={title}
       description={dialogue
-        ? (dalinha ? 'Julgamento de cerca de 2 minutos. ' : '') + 'Falas identificadas e efeitos sonoros no jogo. Requer EnfermeirosDoSus 1.4.0 no PC do jogador.'
+        ? (dalinha ? 'Julgamento de cerca de 2 minutos. ' : '') + 'Falas identificadas e efeitos sonoros no jogo. Requer EnfermeirosDoSus 1.4.0 ou posterior no PC do jogador.'
         : cinematicScene
         ? (dalinha ? 'Julgamento cinematográfico de cerca de 2 minutos. ' : '') + 'Requer EnfermeirosDoSus 1.3.0 no PC do jogador.'
         : dalinha ? 'Evento de cerca de 2 minutos, executado no servidor. Os jogadores não precisam instalar nada.'

@@ -30,13 +30,20 @@ import { useLeaveGuard } from '../../lib/useUnsavedChanges'
 import { ApiError } from '../../api/client'
 import type { ConfigEntry } from '../../api/types'
 import { LoadError, EmptyState, SectionCard } from '../../ui'
-import { editorFiles, entryKey, isBooleanEntry, isClientSideSetting, isKeybindEntry, isNumericEntry } from './helpers'
+import { editorFiles, entryKey, isBooleanEntry, isClientSideSetting, isKeybindEntry, isNumericEntry, mundoCraftConfig } from './helpers'
 import { useConfigFiles, useModConfig, useSaveModConfig } from './useModConfig'
 import { useModsOverview } from './useMods'
 
 type Mode = 'form' | 'raw'
 
 const EMPTY_ENTRIES: ConfigEntry[] = []
+
+function steamPolicy(fileName: string, entry: ConfigEntry) {
+  return fileName.toLowerCase() === mundoCraftConfig && entry.section === 'Server' && entry.key === 'AllowSteamAchievements'
+}
+
+const steamLabel = 'Permitir conquistas da Steam'
+const steamHelp = 'Requer EnfermeirosDoSus 1.5.0. Ative para permitir conquistas durante a sessão, sem alterar o personagem. Desative para manter a regra de cada jogador.'
 
 export function ConfigEditor({ id, selected, select }: {
   id: string
@@ -114,8 +121,11 @@ function ConfigFileEditor({ id, fileName, onClose }: { id: string; fileName: str
     const group = () => ({ order: [] as string[], by: new Map<string, ConfigEntry[]>() })
     const server = group()
     const client = group()
-    for (const e of entries) {
-      if (term && ![e.section, e.key, e.description].some(v => v?.toLowerCase().includes(term))) continue
+    const policy = entries.find(e => steamPolicy(fileName, e))
+    const ordered = policy ? [policy, ...entries.filter(e => e !== policy)] : entries
+    for (const e of ordered) {
+      const steam = e === policy
+      if (term && ![e.section, e.key, e.description, steam ? steamLabel : undefined].some(v => v?.toLowerCase().includes(term))) continue
       const g = isClientSideSetting(e) ? client : server
       if (!g.by.has(e.section)) {
         g.by.set(e.section, [])
@@ -131,7 +141,7 @@ function ConfigFileEditor({ id, fileName, onClose }: { id: string; fileName: str
       clientSections: shapedClient,
       clientCount: shapedClient.reduce((n, sec) => n + sec.entries.length, 0),
     }
-  }, [entries, term])
+  }, [entries, term, fileName])
 
   const formDirty = Object.keys(pending).length > 0
   const rawDirty = rawDraft !== undefined && rawDraft !== fileQuery.data?.raw
@@ -156,6 +166,7 @@ function ConfigFileEditor({ id, fileName, onClose }: { id: string; fileName: str
     <ConfigEntryField
       key={entryKey(entry.section, entry.key)}
       entry={entry}
+      steam={steamPolicy(fileName, entry)}
       value={pending[entryKey(entry.section, entry.key)]}
       onChange={(v) => setEntryValue(entry, v)}
       onReset={() => setEntryValue(entry, entry.default_value ?? entry.value)}
@@ -358,12 +369,14 @@ function ConfigFileEditor({ id, fileName, onClose }: { id: string; fileName: str
 
 function ConfigEntryField({
   entry,
+  steam,
   value,
   onChange,
   onReset,
   readOnly,
 }: {
   entry: ConfigEntry
+  steam: boolean
   value: string | undefined
   onChange: (value: string) => void
   onReset: () => void
@@ -376,11 +389,11 @@ function ConfigEntryField({
   const description = [entry.description, hint].filter(Boolean).join(' — ') || undefined
 
   let control: ReactNode
-  if (isBooleanEntry(entry)) {
+  if (isBooleanEntry(entry) || steam) {
     control = (
       <Switch
-        label={entry.key}
-        description={description}
+        label={steam ? steamLabel : entry.key}
+        description={steam ? steamHelp : description}
         checked={current.toLowerCase() === 'true'}
         onChange={(e) => onChange(e.currentTarget.checked ? 'true' : 'false')}
         disabled={readOnly}

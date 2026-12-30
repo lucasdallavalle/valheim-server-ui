@@ -33,3 +33,10 @@ test('config shortcuts resolve GUID aliases without broadening uninstall matches
   assert.deepEqual(matchModConfigs(mod, files), [])
   assert.deepEqual(editorFiles({owner:'Balrond',name:'balrond_constructions'}, [{name:'balrond.astafaraios.BalrondConstructions.cfg'}]), ['balrond.astafaraios.BalrondConstructions.cfg'])
 })
+
+test('MundoCraftSync opens only its local configuration without changing uninstall candidates', () => {
+  const mod = { owner: 'Local', name: 'MundoCraftSync' }
+  const files = [{ name: 'local.mundo.craftsync.cfg' }, { name: 'other.craftsync.cfg' }]
+  assert.deepEqual(editorFiles(mod, files), [files[0].name])
+  assert.deepEqual(matchModConfigs(mod, files), [])
+})
