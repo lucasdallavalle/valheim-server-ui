@@ -77,7 +77,7 @@ public sealed partial class Network : BaseUnityPlugin {
             harmony.Patch(AccessTools.Method(typeof(Game),"CollectResourcesCheckPeriodic"),prefix:Method("Periodic"));
             harmony.Patch(AccessTools.Method(typeof(Game),"CollectResources"),postfix:Method("Collected"));
             Install18();
-            Logger.LogInfo("v18 Hooks ready for dedicated 1.0.32");
+            Logger.LogInfo("v19 Hooks ready for dedicated 1.0.32");
         } catch(Exception e){harmony.UnpatchSelf();harmony=null;Logger.LogError(e);}
     }
     static HarmonyMethod Method(string name){return name==null?null:new HarmonyMethod(typeof(Network),name);}
