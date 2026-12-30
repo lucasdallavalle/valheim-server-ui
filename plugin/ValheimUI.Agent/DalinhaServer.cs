@@ -13,6 +13,8 @@ namespace ValheimUI.Agent
         private sealed class Session
         {
             public ZNetPeer Peer;
+            public float AfterlifeUntil;
+            public bool DeathHandled;
             public float RevengeAt = -1;
             public string RevengePath;
             public ZDOID Character;
@@ -30,6 +32,11 @@ namespace ValheimUI.Agent
         private float since, last, sent, arrived;
         private Vector3 temple, center;
         private DalinhaReturn origin;
+        private readonly List<DalinhaReturn> pendingReturns = new List<DalinhaReturn>();
+        private Session Match(DalinhaReturn entry) =>
+            sessions.FirstOrDefault(s => s.Player == entry.Player && s.Host == entry.Host);
+        private bool PendingTrip(Session s) =>
+            pendingReturns.Any(entry => entry.Player == s.Player && entry.Host == s.Host);
         private DalinhaWeather weather;
         private DalinhaStage stage;
         private Session target;
@@ -69,11 +76,13 @@ namespace ValheimUI.Agent
             var now = Time.realtimeSinceStartup;
             if (verb == "dalinha_abort")
             {
-                if (id != run || (!Active(phase) && phase != Recovery)) return Error("Julgamento expirado.");
-                if (phase == Recovery)
+                if (!Active(phase))
                 {
-                    if (!Resume(now, true)) return Error("Aguarde o mesmo personagem voltar às pedras em segurança.");
+                    var entry = pendingReturns.FirstOrDefault(x => x.Run == id);
+                    if (entry == null) return Error("Retorno expirado.");
+                    if (!Resume(entry, now, true)) return Error("Aguarde o mesmo personagem voltar às pedras em segurança.");
                 }
+                else if (id != run) return Error("Julgamento expirado.");
                 else if (phase != Returning) BeginReturn(Aborted, now);
                 return new CommandResult { Ok = true, Message = "Cancelamento solicitado." };
             }
@@ -87,14 +96,20 @@ namespace ValheimUI.Agent
             if (verb == "dalinha") sceneId = "dalinha";
             else if (verb != "encounter" || sceneId == "dalinha") return Error("Evento inválido.");
             if (settings == null || !settings.Enabled(sceneId)) return Error("Evento desabilitado ou desconhecido.");
-            if (Active(phase) || phase == Recovery) return Error("Já existe uma convocação pendente.");
+            if (Active(phase)) return Error("Já existe uma convocação pendente.");
             var selected = sessions.FirstOrDefault(s => s.Token == id);
             if (selected == null || !ZNet.instance.GetPeers().Contains(selected.Peer)
                 || selected.Player == 0 || string.IsNullOrEmpty(selected.Host)) return Error("Sessão expirada.");
             var player = selected.Data;
             if (player == null || Dead(player) || Attached(player) || player.GetPosition().y > 3000)
                 return Error("O jogador precisa estar vivo e em terra firme.");
+            if (sceneId == "afterlife") return ToggleAfterlife(selected, now);
+            if (sceneId == "vaccine" && !InPlains(player)) return Error("O jogador precisa estar nas Planícies.");
+            if (sceneId == "visions" && !System.IO.File.Exists(CursePath(selected.Host, selected.Player)))
+                return Error("O personagem precisa estar amaldiçoado.");
+            if (sceneId == "medic" && !Critical(player)) return Error("O jogador precisa estar abaixo de 10% de vida.");
             bool travel = sceneId == "dalinha" || sceneId == "trial";
+            if (travel && PendingTrip(selected)) return Error("Confirme o retorno deste personagem antes de outra viagem.");
             bool clear = AreaClear(player, sceneId == "dalinha" ? 25 : 30);
             if (!clear && sceneId != "dalinha") return Error("Há perigo próximo. Aguarde o fim do combate.");
             if (travel && (!ZoneSystem.instance.GetLocationIcon("StartTemple", out temple) || (clear && Danger(temple))))
@@ -120,8 +135,35 @@ namespace ValheimUI.Agent
         }
 
         private static CommandResult Error(string why) => new CommandResult { Message = why };
-        private void Say(string message) => ZRoutedRpc.instance.InvokeRoutedRPC(target.Peer.m_uid,
-            "ShowMessage", (int)MessageHud.MessageType.Center, message);
+        private void Say(string message) => Speak(target, eventId, message);
+
+        private static void Speak(Session recipient, string sceneId, string message)
+        {
+            string speaker;
+            switch (sceneId)
+            {
+                case "fish": speaker = message.StartsWith("Odin") ? "Odin" : "Thor"; break;
+                case "trial": speaker = "Juiz Troll"; break;
+                case "party": speaker = "Bigodudos"; break;
+                case "watcher": speaker = "Observador"; break;
+                case "stranger": speaker = "Encapuzado"; break;
+                case "fenrir": speaker = "Fenrir"; break;
+                case "rabbits": speaker = "Lebre"; break;
+                case "deer": speaker = "Cervo"; break;
+                case "seal": speaker = "Foca"; break;
+                case "chicks": speaker = "Pintinhos"; break;
+                case "bear": speaker = "Bjorn"; break;
+                case "inspection": speaker = "Fiscal de Midgard"; break;
+                case "revenge": speaker = "Dalinha"; break;
+                default:
+                    speaker = message.StartsWith("Você deve dançar") ? "Bigodudos" :
+                        message.Contains("Dalinha") && !message.StartsWith("Odin") ? "Dalinha" : "Odin";
+                    break;
+            }
+            if (!SendCue(recipient, "line|" + speaker + "|" + message))
+                ZRoutedRpc.instance.InvokeRoutedRPC(recipient.Peer.m_uid, "ShowMessage",
+                    (int)MessageHud.MessageType.Center, speaker + " · " + message);
+        }
 
         // One-shot client animation only. Never take ownership, block input
         // or let a failed cosmetic RPC interrupt the return trip.
@@ -241,12 +283,15 @@ namespace ValheimUI.Agent
 
         private void BeginReturn(string status, float now, string reason = null)
         {
-            Dispose();
             if (origin == null) { Finish(status, reason); return; }
+            // The return cue replaces the current scene. Keep its transition alive until home.
+            try { ClearScene(); }
+            finally { ClearDalinha(); }
             result = status;
             returnReason = reason;
             if (reason != null) AgentPlugin.Log?.LogInfo("Dalinha: " + reason);
             phase = Returning;
+            if (eventId == "dalinha") Cue("return");
             since = now;
             arrived = -1;
             retry = true;
@@ -256,21 +301,34 @@ namespace ValheimUI.Agent
         {
             Dispose();
             if (origin == null) { Finish(Aborted); return; }
-            phase = Recovery;
-            retry = automatic;
-            detail = "Retorno pendente. Confira o personagem e o local antes de tentar novamente.";
+            origin.Automatic = automatic;
+            origin.Event = eventId;
+            pendingReturns.Add(origin);
+            origin = null;
+            if (target != null) target.Token = Guid.NewGuid().ToString("N");
+            target = null;
+            phase = Idle;
+            run = name = detail = null;
         }
 
-        private bool Resume(float now, bool manual)
+        private bool Resume(DalinhaReturn entry, float now, bool manual)
         {
-            if (origin == null || (!manual && (!retry || !origin.Recent))) return false;
-            var matched = sessions.FirstOrDefault(s => s.Player == origin.Player && s.Host == origin.Host);
+            if (!manual && (!entry.Automatic || !entry.Recent)) return false;
+            var matched = Match(entry);
             if (matched == null || !ZoneSystem.instance.GetLocationIcon("StartTemple", out temple)) return false;
             var z = matched.Data;
             if (z == null || Dead(z)) return false;
-            if (Near(z.GetPosition(), origin.Point, 2)) { Finish(Aborted); return true; }
-            if (Unsafe(z) || !Near(z.GetPosition(), temple, 24) || Danger(origin.Point)) return false;
+            bool home = Near(z.GetPosition(), entry.Point, 2);
+            if (!home && (Unsafe(z) || !Near(z.GetPosition(), temple, 24) || Danger(entry.Point))) return false;
+            pendingReturns.Remove(entry);
+            origin = entry;
+            run = entry.Run;
+            eventId = entry.Event;
+            rejectedAt = HasCurseForTrip() ? now : -1f;
+            trialArrived = false;
             target = matched;
+            target.Token = null;
+            if (home) { Finish(Aborted); return true; }
             name = DisplayName(matched.Peer.m_playerName);
             detail = null;
             sent = now;
@@ -294,6 +352,7 @@ namespace ValheimUI.Agent
         private void Reject(ZDO z, float now, bool attack)
         {
             rejectedAt = now;
+            Cue("reject");
             MarkCurse();
             stage.Reject(z.GetPosition());
             Say(attack ? "Você atacou! Dalinha amaldiçoa você!" : "Dalinha amaldiçoa você por negar o carinho!");
@@ -332,6 +391,7 @@ namespace ValheimUI.Agent
             if (petDeadline < 0)
             {
                 petDeadline = now + 20f;
+                Cue("choice");
                 Say("Faça carinho em Dalinha em 20 segundos. Não ataque, nem no ar!");
             }
             if (now >= petDeadline)
@@ -346,7 +406,6 @@ namespace ValheimUI.Agent
 
         private void Advance(float now)
         {
-            if (phase == Recovery) { Resume(now, false); return; }
             if (!Active(phase)) return;
             var z = target.Data;
             if (!sessions.Contains(target) || z == null) { WaitForRecovery(true); return; }
@@ -405,6 +464,7 @@ namespace ValheimUI.Agent
                 phase = Ritual;
                 since = now - 25;
                 t = 25;
+                Cue("ritual");
                 React("nonono");
             }
             if (phase == Preparing)
@@ -444,18 +504,22 @@ namespace ValheimUI.Agent
             // Keep the weather timeline aligned with arrival during a delayed departure.
             weather.Render(phase == Preparing ? Math.Min(t, 20f) : t, pos);
             stage?.Render(t);
-            if (last < 5 && t >= 5 && t < 10) React("cower");
+            if (last < 5 && t >= 5 && t < 10) { React("cower"); SendCue(target, "fx|quake"); }
+            if (last < 25 && t >= 25 && phase == Preparing) SendCue(target, "fx|depart");
+            if (last < 44 && t >= 44 && phase == Ritual) SendCue(target, "fx|visions");
+            if (last < 80 && t >= 80 && phase == Ritual) SendCue(target, "fx|pardon");
             if (last < 10 && t >= 10) Say("Odin está descontente com suas ações.");
             if (last < 15 && t >= 15) Say(name + ", seu julgamento chegou.");
             if (phase == Preparing && last < 18 && t >= 18) Say("Quem se mover mama o Bonemass.");
-            if (last < 38 && t >= 38) Say("Você deve dançar para cumprir sua pena.");
-            if (last < 42 && t >= 42 && t < 50) React("despair");
-            if (last < 50 && t >= 50 && t < 53) Say("Dalinha se aproxima…");
-            if (last < 53 && t >= 53 && t < 60) React("kneel");
+            if (phase == Preparing && last < 30 && t >= 30) Cue("depart");
+            if (last < 38 && t >= 38) { Cue("dance"); Say("Você deve dançar para cumprir sua pena."); }
+            if (last < 50 && t >= 50 && t < 53) { Cue("quake"); Say("Dalinha se aproxima…"); }
+            if (last < 53 && t >= 53 && t < 60) { Cue("kneel"); React("kneel"); }
             if (last < 68 && t >= 68 && t < 72) React("blowkiss");
             if (last < 72 && t >= 72 && t < 76) React("bow");
             if (last < 72 && t >= 72)
             {
+                Cue("pardon");
                 detail = "Dalinha perdoa você.";
                 Say(detail);
             }
@@ -472,17 +536,18 @@ namespace ValheimUI.Agent
             {
                 Dispose();
                 sessions.Clear();
-                origin = DalinhaReturn.Load(snapshot.WorldUID);
+                origin = null;
+                pendingReturns.Clear();
+                pendingReturns.AddRange(DalinhaReturn.Pending(snapshot.WorldUID));
                 settings = EncounterSettings.Load(snapshot.WorldUID);
                 ResetEncounters();
                 world = snapshot.WorldUID;
                 LoadRoster();
-                rejectedAt = HasCurseForTrip() ? now : -1f;
-                run = origin?.Run;
+                rejectedAt = -1f;
+                run = null;
                 name = detail = null;
                 target = null;
                 phase = Idle;
-                if (origin != null) WaitForRecovery(true);
             }
             var peers = ZNet.instance.GetPeers();
             sessions.RemoveAll(s => !peers.Contains(s.Peer) || s.Character != s.Peer.m_characterID);
@@ -497,35 +562,58 @@ namespace ValheimUI.Agent
                 }
             }
             foreach (var session in sessions) CheckRevenge(session, now);
+            if (!Active(phase))
+                foreach (var entry in pendingReturns.ToArray())
+                    if (Resume(entry, now, false)) break;
             try { UpdateEncounters(now); }
             catch (Exception ex) { AgentPlugin.Log?.LogWarning("Eventos: " + ex.Message); }
             try { Advance(now); }
             catch (Exception e)
             {
                 AgentPlugin.Log?.LogWarning("Dalinha interrompida: " + e.Message);
-                if (phase == Returning || phase == Recovery) WaitForRecovery(false);
+                if (phase == Returning) WaitForRecovery(false);
                 else BeginReturn(Failed, now);
             }
             foreach (var session in sessions)
             {
                 var p = snapshot.Players.FirstOrDefault(v => v.Uid == session.Peer.m_uid && v.CharacterId == session.Character.ToString());
-                if (p != null && session.Player != 0 && !Dead(session.Data)) p.DalinhaToken = session.Token;
+                if (p != null && session.Player != 0 && !Dead(session.Data))
+                {
+                    p.DalinhaToken = session.Token;
+                    p.AfterlifeArmed = session.AfterlifeUntil > now;
+                }
             }
             var w = new JsonWriter();
             w.BeginObject();
-            w.Prop("phase", phase);
-            w.Prop("event", eventId);
+            // Keep the existing dashboard contract. Only show a waiting trip
+            // when no scene is active, prioritizing a character who is online.
+            var waiting = Active(phase) ? null : pendingReturns.FirstOrDefault(x => Match(x) != null) ?? pendingReturns.FirstOrDefault();
+            w.Prop("phase", waiting == null ? phase : Recovery);
+            w.Prop("event", waiting?.Event ?? eventId);
             w.Prop("settings", settings.Csv);
+            w.Prop("scene_version", 25);
             WriteRoster(w);
-            if (run != null) w.Prop("run_id", run);
-            if (name != null) w.Prop("target_name", name);
-            if (detail != null) w.Prop("detail", detail);
+            if (waiting != null)
+            {
+                w.Prop("run_id", waiting.Run);
+                var player = Match(waiting);
+                if (player != null) w.Prop("target_name", DisplayName(player.Peer.m_playerName));
+                w.Prop("detail", player == null ? "O personagem com retorno pendente está offline." :
+                    "Confira a posição do personagem antes de tentar o retorno.");
+            }
+            else
+            {
+                if (run != null) w.Prop("run_id", run);
+                if (name != null) w.Prop("target_name", name);
+                if (detail != null) w.Prop("detail", detail);
+            }
             w.EndObject();
             snapshot.DalinhaJson = w.ToString();
         }
 
         public void Dispose()
         {
+            EndCinematic();
             try { ClearScene(); }
             finally { ClearDalinha(); }
         }

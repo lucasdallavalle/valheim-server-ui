@@ -2923,7 +2923,7 @@ export interface paths {
         put?: never;
         /**
          * Run a command through the agent
-         * @description Only administrators may send cleanup commands or dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For manual fish rain use fish for all species or fish followed by a colon and one of meadows, forest, swamp, mountain, plains, mistlands, ashlands, ocean or deepnorth. Cleanup run and enable need the latest preview token as target. Preview and disable take no arguments. For encounter_config send only the settings CSV in message. The server agent runs the event without a client plugin. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
+         * @description Only administrators may send cleanup commands or dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For manual fish rain use fish for all species or fish followed by a colon and one of meadows, forest, swamp, mountain, plains, mistlands, ashlands, ocean or deepnorth. Cleanup run and enable need the latest preview token as target. Preview and disable take no arguments. For encounter_config send only the settings CSV in message. Agents with scene_version 24 support vaccine, visions, medic and afterlife. Version 24 requires EnfermeirosDoSus 1.3.0 for those scenes and the cinematic ritual. Version 25 requires EnfermeirosDoSus 1.4.0 for named dialogue and sound effects in all 18 events. Sending afterlife toggles the next-death scene for the target session. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
          */
         post: {
             parameters: {
@@ -4998,6 +4998,8 @@ export interface components {
             /** @description Platform id (Steam id or PlayFab id) */
             host: string;
             character_id?: string;
+            /** @description Next death scene armed for this session. Only returned to administrators by GET /agent. */
+            afterlife_armed?: boolean;
             /** @description Opaque token issued by the server for this live character session. Only returned to administrators by GET /agent. */
             dalinha_token?: string;
             /** @description The player shares their position on the map */
@@ -5042,8 +5044,10 @@ export interface components {
              */
             updated: number;
         };
-        /** @description Current or most recent run. Recovery blocks new events until the pending return is resolved. Only returned to administrators by GET /agent. */
+        /** @description Current or most recent run. Recovery blocks another trip for the affected character. Only returned to administrators by GET /agent. */
         DalinhaStatus: {
+            /** @description Cinematic protocol version. Absent on legacy agents. */
+            scene_version?: number;
             /** @enum {string} */
             phase: "idle" | "preparing" | "travelling" | "ritual" | "returning" | "completed" | "aborted" | "failed" | "recovery";
             participants?: components["schemas"]["DalinhaParticipant"][] | null;

@@ -35,6 +35,18 @@ public class ZNetPeer
     public bool IsReady() => true;
     public ZNetPeer m_socket => this;
     public ZNetPeer m_rpc => this;
+    public List<string> Cues = new();
+    public List<string> Sounds = new();
+    public void Invoke(string verb, params object[] args)
+    {
+        if (verb != "EDS.Scene24" || args.Length != 1) throw new Exception("Unknown cinematic RPC");
+        var cue = (string)args[0];
+        if (cue.StartsWith("line|")) {
+            var parts = cue.Split('|', 3);
+            if (parts.Length != 3 || parts[1].Length == 0) throw new Exception("Missing speaker");
+            ZRoutedRpc.instance.Messages.Add(parts[2]);
+        } else if (cue.StartsWith("fx|")) Sounds.Add(cue); else Cues.Add(cue);
+    }
     public bool IsConnected() => true;
     public string GetHostName() => "steam" + m_uid;
 }
@@ -54,11 +66,11 @@ public class ZoneSystem
 }
 public class MessageHud { public enum MessageType { Center } }
 public class ZDOExtraData { public enum ConnectionType { SyncTransform } }
-public enum ZDOVars { s_creator, s_playerID, s_health, s_dead, s_alert, s_aggravated, s_pvp, s_tamed, s_inBed, s_velHash }
+public enum ZDOVars { s_creator, s_playerID, s_health, s_maxHealth, s_baseValue, s_dead, s_alert, s_aggravated, s_pvp, s_tamed, s_inBed, s_velHash }
 public class ZDO
 {
     public int Id;
-    public float Health = 25f;
+    public float Health = 25f, MaxHealth = 100f;
     public long Owner = 7;
     public long GetOwner() => Owner;
     public int GetPrefab() => Id;
@@ -67,7 +79,9 @@ public class ZDO
     public bool Dead, Attached, Alert, Bed;
     public long GetLong(ZDOVars k,long fallback) => Id;
     public bool GetBool(ZDOVars k) => (k==ZDOVars.s_inBed && Bed) || (k==ZDOVars.s_dead && Dead) || (k==ZDOVars.s_alert && Alert);
-    public float GetFloat(ZDOVars k,float fallback) => k == ZDOVars.s_health ? Health : fallback;
+    public int BaseValue = 0;
+    public int GetInt(ZDOVars k,int fallback) => k == ZDOVars.s_baseValue ? BaseValue : fallback;
+    public float GetFloat(ZDOVars k,float fallback) => k == ZDOVars.s_health ? Health : k == ZDOVars.s_maxHealth ? MaxHealth : fallback;
     public Vector3 GetPosition() => Pos;
     public Quaternion GetRotation() => Quaternion.Euler(0,40,0);
     public Vector3 GetVec3(ZDOVars k,Vector3 fallback) => k == ZDOVars.s_velHash ? Velocity : fallback;
@@ -100,9 +114,15 @@ public class ZRoutedRpc
     public static ZRoutedRpc instance = new();
     public List<string> Messages = new();
     public List<HitData> Hits = new();
+    public List<float> Heals = new();
     public List<string> Emotes = new();
     public void InvokeRoutedRPC(long uid, ZDOID character, string verb, params object[] args)
     {
+        if (verb == "RPC_Heal" && uid == 7 && character == new ZDOID(9) && args.Length == 2 && (bool)args[1])
+        {
+            Heals.Add((float)args[0]);
+            return;
+        }
         if (verb == "RPC_Damage" && uid == 7 && character == new ZDOID(9) && args.Length == 1)
         {
             Hits.Add((HitData)args[0]);
@@ -136,7 +156,7 @@ namespace ValheimUI.Agent
         public string DalinhaJson;
         public List<PlayerSnapshot> Players = new();
     }
-    internal class PlayerSnapshot { public long Uid; public string CharacterId, DalinhaToken; }
+    internal class PlayerSnapshot { public long Uid; public string CharacterId, DalinhaToken; public bool AfterlifeArmed = false; }
     internal class CommandResult { public bool Ok; public string Message; }
     internal class DalinhaWeather : IDisposable
     {
@@ -204,11 +224,12 @@ namespace ValheimUI.Agent
 }
 
 public class Piece {}
-public class Heightmap { public enum Biome { Mountain, AshLands } }
+public class Heightmap { public enum Biome { Mountain, AshLands, Plains } }
 public class WorldGenerator
 {
     public static WorldGenerator instance = new();
-    public Heightmap.Biome GetBiome(Vector3 p) => Heightmap.Biome.Mountain;
+    public Heightmap.Biome Biome = Heightmap.Biome.Mountain;
+    public Heightmap.Biome GetBiome(Vector3 p) => Biome;
 }
 public class EnvMan { public static bool IsNight()=>false; }
 public sealed class Dice : Random

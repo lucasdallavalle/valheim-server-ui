@@ -63,6 +63,23 @@ func TestFishRainParameters(t *testing.T) {
 	}
 }
 
+func TestCinematicEncounters(t *testing.T) {
+	for _, id := range []string{"vaccine", "visions", "medic", "afterlife"} {
+		req := AgentCommandRequest{Command: "encounter", Target: "0123456789abcdef0123456789abcdef", Message: id}
+		if len(ValidateAgentCommand(req)) != 0 {
+			t.Error("rejected", id)
+		}
+		req.Target = ""
+		if len(ValidateAgentCommand(req)) == 0 {
+			t.Error("missing target", id)
+		}
+	}
+	if !validEncounterSettings("262143,1,10,1,100,80,90,240,200,120,100,100") ||
+		validEncounterSettings("262144,1,10,1,100,80,90,240,200,120,100,100") {
+		t.Fatal("invalid 18-bit scene bounds")
+	}
+}
+
 func TestEncounterCommands(t *testing.T) {
 	const token = "0123456789abcdef0123456789abcdef"
 	for _, id := range encounterIDs {
@@ -74,7 +91,7 @@ func TestEncounterCommands(t *testing.T) {
 		{Command: "encounter", Target: token, Message: "save"},
 		{Command: "encounter", Message: "fish"},
 		{Command: "encounter_config", Target: token, Message: "16383,1,5,1,100,60,40,30"},
-		{Command: "encounter_config", Message: "16384,1,5,1,100,60,40,30"},
+		{Command: "encounter_config", Message: "262144,1,5,1,100,60,40,30"},
 		{Command: "encounter_config", Message: "16383,1,5,1,100,81,40,30"},
 	} {
 		if len(ValidateAgentCommand(req)) == 0 {

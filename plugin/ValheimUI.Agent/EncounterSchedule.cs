@@ -11,7 +11,7 @@ namespace ValheimUI.Agent
     {
         private sealed class History
         {
-            internal float Joined, ClearSince, NextRoll, RainUntil;
+            internal float Joined, ClearSince, NextRoll, RainUntil, MedicUntil, MedicSafe;
             internal float KillUntil { get; set; }
             internal float DeerUntil { get; set; }
             internal long Player;
@@ -48,7 +48,10 @@ namespace ValheimUI.Agent
             if (!settings.Enabled(id) || (cooldowns.TryGetValue(h.Key + id, out float until) && now < until)) return false;
             switch (id)
             {
-                case "dalinha": case "fish": return false;
+                case "dalinha": case "fish": case "medic": case "afterlife": return false;
+                case "vaccine": return InPlains(z);
+                case "visions": return z.GetInt(ZDOVars.s_baseValue, 0) > 0 && File.Exists(h.Key);
+                case "trial": return !PendingTrip(s);
                 case "revenge": return File.Exists(h.Key);
                 case "fenrir": return WorldGenerator.instance.GetBiome(z.GetPosition()) == Heightmap.Biome.Mountain;
                 case "seal":
@@ -67,13 +70,17 @@ namespace ValheimUI.Agent
             }
         }
 
+        private static void RainLog(string reason) => AgentPlugin.Log?.LogInfo("Thor: " + reason);
+
         internal void QueueUpgrade(long uid)
         {
             if (!settings.Auto || !settings.Enabled("fish") || settings.ForgeChance == 0) return;
             var s = sessions.FirstOrDefault(x => x.Peer.m_uid == uid);
             float now = Time.realtimeSinceStartup;
-            if (s == null || !history.TryGetValue(s, out var h) || h.UpgradeUntil > now ||
-                dice.Next(100) >= settings.ForgeChance) return;
+            if (s == null || !history.TryGetValue(s, out var h)) { RainLog("Forja sem sessão válida."); return; }
+            if (h.UpgradeUntil > now) { RainLog("Forja já aguardando chuva."); return; }
+            if (dice.Next(100) >= settings.ForgeChance) { RainLog("Forja sem sorteio favorável."); return; }
+            RainLog("Forja aguardando 30 s em segurança.");
             h.Upgrade = new FishRain { Forge=true, Biome="legendary", Count=35, Seconds=40, Intensity=2 };
             h.UpgradeUntil = now + 120;
             h.ClearSince = now;
@@ -97,6 +104,17 @@ namespace ValheimUI.Agent
                 }
                 if (!settings.Auto || !settings.Enabled("fish") || settings.ForgeChance == 0) h.UpgradeUntil = 0;
                 if (!settings.Auto || !settings.Enabled("fish") || settings.FishChance == 0) h.RainUntil = 0;
+                if (h.UpgradeUntil > 0 && now >= h.UpgradeUntil)
+                {
+                    RainLog("Forja expirou após 120 s sem janela segura disponível.");
+                    h.UpgradeUntil = 0;
+                }
+                if (h.RainUntil > 0 && now >= h.RainUntil)
+                {
+                    RainLog("Oferenda expirou após 120 s sem janela segura disponível.");
+                    h.RainUntil = 0;
+                }
+                ObserveEmergency(s, h, z, now);
                 // Only track a 30-second safe window when a draw or queued rain can use it.
                 if (now >= h.UpgradeUntil && now >= h.RainUntil && now < h.NextRoll - 31) continue;
                 if (!settings.Auto || Dead(z) || Attached(z) || z.GetPosition().y > 3000 || !AreaClear(z, 30))
@@ -104,18 +122,21 @@ namespace ValheimUI.Agent
             }
             offerings.Tick(now, settings, (uid, offer) =>
             {
-                if (!settings.Auto || !settings.Enabled("fish") || now < rainReady ||
-                    dice.Next(10000) >= settings.RainChance(offer.Points)) return;
+                if (!settings.Auto || !settings.Enabled("fish")) { RainLog("Chuva automática desativada."); return; }
+                if (now < rainReady) { RainLog($"Intervalo do Obliterador, faltam {Math.Ceiling(rainReady-now)} s."); return; }
+                if (dice.Next(10000) >= settings.RainChance(offer.Points)) { RainLog("Oferenda sem sorteio favorável."); return; }
                 var s = sessions.FirstOrDefault(x => x.Peer.m_uid == uid);
                 if (s != null && history.TryGetValue(s, out var h) && h.RainUntil <= now)
                 {
                     h.ClearSince = now;
                     h.Offer = offer;
                     h.RainUntil = now + 120;
+                    RainLog("Oferenda aguardando 30 s em segurança.");
                 }
+                else RainLog("Sessão indisponível ou oferenda já na fila.");
             });
             if (StartFeast(now)) return;
-            if (!settings.Auto || Active(phase) || phase == Recovery) return;
+            if (!settings.Auto || Active(phase)) return;
             foreach (var pair in history)
             {
                 var s = pair.Key;
@@ -125,6 +146,7 @@ namespace ValheimUI.Agent
                 {
                     if (!Execute("encounter", s.Token, "fish").Ok) continue;
                     rain = h.Upgrade;
+                    RainLog("Chuva da Forja aceita.");
                     h.UpgradeUntil = 0;
                     return;
                 }
@@ -132,6 +154,7 @@ namespace ValheimUI.Agent
                 {
                     if (!Execute("encounter", s.Token, "fish").Ok) continue;
                     rain = h.Offer.Scale(settings);
+                    RainLog("Chuva do Obliterador aceita.");
                     rainReady = now + settings.Cooldown * 60;
                     foreach (var item in history.Values) item.RainUntil = 0;
                     return;

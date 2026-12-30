@@ -1,4 +1,5 @@
-﻿using System;
+﻿using System.Collections.Generic;
+using System;
 using System.IO;
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -6,17 +7,17 @@ using BepInEx.Configuration;
 using ConditionalConfigSync;
 using Sync = ConditionalConfigSync.ConditionalConfigSync;
 
-[BepInPlugin(Id, "Mundo Craft Sync", "1.1.0")]
+[BepInPlugin(Id, "Mundo Craft Sync", "1.4.0")]
 [BepInDependency("_shudnal.ConditionalConfigSync", "1.0.11")]
 [BepInDependency(Craft, "4.0.7")]
-public sealed class MundoCraftSync : BaseUnityPlugin
+public sealed partial class MundoCraftSync : BaseUnityPlugin
 {
     const string Id = "local.mundo.craftsync";
     const string Craft = "aedenthorn.CraftFromContainers";
     ConfigFile file;
     ConfigEntry<float> range;
     Sync sync;
-    DateTime last, pending;
+    DateTime last, pending, balanceLast, balancePending;
     float next;
     int registered;
 
@@ -34,8 +35,8 @@ public sealed class MundoCraftSync : BaseUnityPlugin
         var required = Config.Bind("Server", "RequireClients", false,
             "Require Mundo Craft Sync on connecting clients. Read on startup.");
         sync = new Sync(Id) {
-            DisplayName = "Mundo Craft Sync", CurrentVersion = "1.1.0",
-            MinimumRequiredVersion = "1.1.0", ModRequired = required.Value,
+            DisplayName = "Mundo Craft Sync", CurrentVersion = "1.4.0",
+            MinimumRequiredVersion = "1.4.0", ModRequired = required.Value,
             AllowClientConfigUpdatesWhenUnlocked = false
         };
         sync.IsLocked = true;
@@ -48,7 +49,7 @@ public sealed class MundoCraftSync : BaseUnityPlugin
             "IgnoreShipContainers", "IgnoreWagonContainers", "IgnoreWoodChests", "IgnorePrivateChests",
             "IgnoreBlackMetalChests", "IgnoreReinforcedChests" })
             Register<bool>("Container Types", key);
-        InstallBalance(); last = File.GetLastWriteTimeUtc(file.ConfigFilePath);
+        InstallBalance(); InstallGains(); StartCinema(); balanceLast = File.GetLastWriteTimeUtc(Config.ConfigFilePath); last = File.GetLastWriteTimeUtc(file.ConfigFilePath);
         sync.InitialSyncCompleted += Report;
         Report();
     }
@@ -63,11 +64,23 @@ public sealed class MundoCraftSync : BaseUnityPlugin
     void Update()
     {
         float now = UnityEngine.Time.realtimeSinceStartup;
+        UpdateCinema(now);
         if (now < next) return;
         next = now + 2f;
         if (registered != 15 || !ZNet.instance || !ZNet.instance.IsServer() || !ZNet.instance.IsDedicated()) return;
         try
         {
+            var write = File.GetLastWriteTimeUtc(Config.ConfigFilePath);
+            if (write != balanceLast && File.Exists(Config.ConfigFilePath))
+            {
+                if (write != balancePending) balancePending = write;
+                else
+                {
+                    Config.Reload();
+                    balanceLast = File.GetLastWriteTimeUtc(Config.ConfigFilePath);
+                    Logger.LogInfo("Adrenaline rules reloaded");
+                }
+            }
             var stamp = File.GetLastWriteTimeUtc(file.ConfigFilePath);
             if (stamp == last || !File.Exists(file.ConfigFilePath)) return;
             if (stamp != pending) { pending = stamp; return; }
@@ -136,19 +149,87 @@ public sealed class MundoCraftSync : BaseUnityPlugin
         }
     }
 
-    public static int Gain(string name, Skills.SkillType skill, bool heavy)
+    const string Section = "VanillaAdrenaline";
+    static readonly Dictionary<string, ConfigEntry<int>[]> gains = new Dictionary<string, ConfigEntry<int>[]>();
+    static Dictionary<string,int[]> overrides = new Dictionary<string,int[]>(StringComparer.OrdinalIgnoreCase);
+    ConfigEntry<string> individual;
+
+    void Pair(string group, int primary, int secondary)
     {
-        if (name.StartsWith("VA", StringComparison.Ordinal) || name.IndexOf("Blood",StringComparison.OrdinalIgnoreCase)>=0 ||
-            name.IndexOf("Gold",StringComparison.OrdinalIgnoreCase)>=0 || name.IndexOf("FrostFire",StringComparison.OrdinalIgnoreCase)>=0 ||
-            name.IndexOf("ThunderBlood",StringComparison.OrdinalIgnoreCase)>=0) return 0;
-        switch(skill) {
-            case Skills.SkillType.Knives: case Skills.SkillType.Unarmed: return 2;
-            case Skills.SkillType.Spears: return 3;
-            case Skills.SkillType.Axes: case Skills.SkillType.Swords: case Skills.SkillType.Clubs:
-                if (name.IndexOf("Berserk",StringComparison.OrdinalIgnoreCase)>=0 || name.IndexOf("Dual",StringComparison.OrdinalIgnoreCase)>=0) return 2;
-                return heavy ? 4 : 3;
-            default: return 0;
+        var entries = new ConfigEntry<int>[2];
+        for (int i=0; i<2; i++)
+        {
+            entries[i] = Config.Bind(Section, group + (i==0 ? "Primary" : "Secondary"),
+                i==0 ? primary : secondary, new ConfigDescription("Adrenaline per hit",
+                new AcceptableValueRange<int>(0,25)));
+            sync.AddConfigEntry(entries[i], ConfigSyncMode.AlwaysServerControlled);
         }
+        gains[group] = entries;
+    }
+
+    void InstallGains()
+    {
+        Pair("Knife",2,4);
+        Pair("Fist",2,4);
+        Pair("Dual",2,4);
+        Pair("Spear",3,5);
+        Pair("Sword",3,5);
+        Pair("Axe",3,5);
+        Pair("Club",3,5);
+        Pair("Greatsword",4,6);
+        Pair("Battleaxe",4,6);
+        Pair("Sledge",4,6);
+        individual = Config.Bind(Section, "Overrides", "",
+            "Optional prefab:primary:secondary entries separated by ; e.g. SwordIron:4:6;SpearFlint:3:5");
+        sync.AddConfigEntry(individual, ConfigSyncMode.AlwaysServerControlled);
+        individual.SettingChanged += delegate { ReadOverrides(); };
+        ReadOverrides();
+        Logger.LogInfo("Adrenaline sync ready groups="+gains.Count);
+    }
+
+    void ReadOverrides()
+    {
+        var map = new Dictionary<string,int[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (string row in individual.Value.Split(';'))
+        {
+            if (String.IsNullOrWhiteSpace(row)) continue;
+            string[] parts = row.Split(':');
+            int a,b;
+            if (parts.Length!=3 || parts[0].Trim().Length==0 ||
+                !int.TryParse(parts[1],out a) || !int.TryParse(parts[2],out b) ||
+                a<0 || b<0 || a>25 || b>25)
+            {
+                Logger.LogWarning("Invalid adrenaline override ignored");
+                continue;
+            }
+            map[parts[0].Trim()] = new [] {a,b};
+        }
+        overrides = map;
+    }
+
+    public static int Gain(string name, Skills.SkillType skill, bool heavy, bool secondary)
+    {
+        if (String.IsNullOrEmpty(name) || name.StartsWith("VA", StringComparison.Ordinal) ||
+            name.IndexOf("Blood",StringComparison.OrdinalIgnoreCase)>=0 ||
+            name.IndexOf("Gold",StringComparison.OrdinalIgnoreCase)>=0 ||
+            name.IndexOf("FrostFire",StringComparison.OrdinalIgnoreCase)>=0) return -1;
+        string group;
+        switch(skill) {
+            case Skills.SkillType.Knives: group="Knife"; break;
+            case Skills.SkillType.Unarmed: group="Fist"; break;
+            case Skills.SkillType.Spears: group="Spear"; break;
+            case Skills.SkillType.Axes: case Skills.SkillType.Swords: case Skills.SkillType.Clubs:
+                if (name.IndexOf("Berserk",StringComparison.OrdinalIgnoreCase)>=0 ||
+                    name.IndexOf("Dual",StringComparison.OrdinalIgnoreCase)>=0) group="Dual";
+                else if (skill==Skills.SkillType.Axes) group=heavy ? "Battleaxe" : "Axe";
+                else if (skill==Skills.SkillType.Swords) group=heavy ? "Greatsword" : "Sword";
+                else group=heavy ? "Sledge" : "Club";
+                break;
+            default: return -1;
+        }
+        int index = secondary ? 1 : 0;
+        int[] custom;
+        return overrides.TryGetValue(name,out custom) ? custom[index] : gains[group][index].Value;
     }
 
     [HarmonyLib.HarmonyPatch(typeof(Projectile), "Setup")]
@@ -158,7 +239,8 @@ public sealed class MundoCraftSync : BaseUnityPlugin
         {
             if (!vanilla.Value || !(__0 is Player) || __0 != Player.m_localPlayer || __4 == null ||
                 !__4.m_dropPrefab || __4.m_shared.m_skillType != Skills.SkillType.Spears || __instance.m_adrenaline <= 0) return;
-            if (Gain(__4.m_dropPrefab.name, Skills.SkillType.Spears, false) == 3) __instance.m_adrenaline = 5f;
+            int gain = Gain(__4.m_dropPrefab.name, Skills.SkillType.Spears, false, true);
+            if (gain >= 0) __instance.m_adrenaline = gain;
         }
     }
 
@@ -173,11 +255,13 @@ public sealed class MundoCraftSync : BaseUnityPlugin
             if (data.m_itemType != ItemDrop.ItemData.ItemType.OneHandedWeapon &&
                 data.m_itemType != ItemDrop.ItemData.ItemType.TwoHandedWeapon &&
                 data.m_itemType != ItemDrop.ItemData.ItemType.TwoHandedWeaponLeft) return;
-            int gain = Gain(weapon.m_dropPrefab.name, data.m_skillType, data.m_itemType != ItemDrop.ItemData.ItemType.OneHandedWeapon);
-            if (gain == 0) return;
+
+
             bool alt = data.m_secondaryAttack != null && __instance.m_attackAnimation == data.m_secondaryAttack.m_attackAnimation &&
                 __instance.m_attackAnimation != data.m_attack.m_attackAnimation;
-            __instance.m_attackAdrenaline = gain + (alt ? 2 : 0);
+            int gain = Gain(weapon.m_dropPrefab.name, data.m_skillType,
+                data.m_itemType != ItemDrop.ItemData.ItemType.OneHandedWeapon, alt);
+            if (gain >= 0) __instance.m_attackAdrenaline = gain;
         }
     }
 }

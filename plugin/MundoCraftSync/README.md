@@ -1,7 +1,87 @@
+﻿# EnfermeirosDoSus v25 · MundoCraftSync 1.4.0
+
+## Jogadores
+
+Use o modpack 1.4.0 com dependências em um perfil novo ou instale manualmente.
+No modo manual, importe MundoFeraDimais-v25.r2z e extraia o ZIP Cliente na raiz
+do perfil. Quem já tem um perfil v22 funcional pode substituir somente a DLL.
+Não combine as duas formas. Existe uma única DLL MundoCraftSync.dll por perfil.
+É recomendável guardar o personagem antes da migração de um perfil antigo.
+
+F8 encerra os efeitos da cena, libera a câmera e devolve o controle local.
+A viagem e as consequências do julgamento continuam no servidor. Há sons,
+escurecimento e movimento de câmera. O bloqueio termina antes da escolha entre
+acariciar e atacar. Em caso de perda de comandos há limites de tempo independentes.
+
+## Falas e efeitos
+
+O agente v25 envia as falas identificadas pela conexão direta do jogador. Falas simultâneas
+entram em uma fila curta. As cenas locais usam o mesmo formato. Os efeitos são sintetizados
+no PC, sem dublagem. O encerramento da câmera preserva a última frase do retorno.
+Visões mostra o segundo par aos 7 s e a transformação aos 15 s. A Vingança dura 28 s,
+a Paternidade dura 20 s e o Observador avança mesmo quando o jogador fica parado.
+
+## Servidor
+
+Exige o painel e o agente com suporte aos 18 eventos, além do MundoCraftSync 1.4.0
+no servidor e nos PCs. O identificador local.mundo.craftsync e o perfil de combate
+continuam os mesmos. Preserve RequireClients, VanillaAdrenaline e as demais regras
+da v23. Só aceite o pacote de cliente no diretório de plugins dos jogadores.
+Os comandos EDS.Scene24 chegam pela conexão direta do servidor. O cliente cria
+representações locais a partir de recursos já carregados. A cura vem do servidor.
+O painel controla a lista de eventos e suas permissões. A configuração existente
+com máscara 16383 precisa habilitar os quatro eventos novos na aba Eventos.
+Instalações sem CSV de configuração usam os 18 eventos habilitados por padrão.
+
+- Campanha de Vacinação exige Planícies e dura 18 segundos.
+- Visões duram 24 segundos, exigem maldição e o sorteio automático começa em base.
+- Atendimento de Emergência requer vida abaixo de 10%. A cura é limitada a metade
+  da vida máxima. O sorteio de 30% requer combate recente e cinco segundos em segurança.
+- Experiência de Quase Morte tem chance de 5% por morte ou agendamento individual
+  de até 30 minutos na sessão. Não muda o tempo de renascimento.
+
+## Verificação e empacotamento
+
+Compile Build.ps1 como descrito abaixo com as referências Unity do Build.ps1.
+Use csc /out:ClockTests.exe SceneClock24.cs SceneClockTests.cs e execute ClockTests.exe.
+O script pack.py lê o modpack local 1.2.1 e o perfil v22 em release, usa a DLL
+compilada nesta pasta e valida os três arquivos gerados. O modpack inclui só
+a DLL de cliente, o ícone, a configuração de equipamentos e os metadados.
+Os testes em servidor dedicado não cobrem a experiência visual em um PC.
+
+## Histórico
+# MundoCraftSync 1.2.0 — v23
+
+Mantém o perfil MundoFeraDimais-v22.r2z. Para atualizar a v22, substitua apenas
+a DLL do perfil pela do ZIP 1.2.0 e instale a mesma DLL no servidor.
+Preserve o arquivo local.mundo.craftsync.cfg da v22 com RequireClients e
+VanillaAdrenaline ativos. O primeiro início cria a seção [VanillaAdrenaline].
+Use Build.ps1 e pack.py como indicado abaixo. Probe.dll é exclusivo para testes.
+
+## Ajustar a adrenalina no servidor
+
+Edite BepInEx/config/local.mundo.craftsync.cfg. Cada categoria tem chaves Primary
+e Secondary, por exemplo SwordPrimary e SwordSecondary. Valores de 0 a 25.
+
+| Categorias | Primário | Secundário |
+| --- | --- | --- |
+| Knife, Fist, Dual | 2 | 4 |
+| Spear, Sword, Axe, Club | 3 | 5 |
+| Greatsword, Battleaxe, Sledge | 4 | 6 |
+
+SpearSecondary controla o arremesso. Para uma exceção individual, use
+`Overrides = SwordIron:4:6;SpearFlint:3:7`. Cada entrada usa o identificador
+interno, ganho primário e secundário. Para remover exceções, salve
+`Overrides =` vazio. O servidor recarrega após duas leituras estáveis, a cada
+dois segundos. A exigência de versão é avaliada na inicialização.
+Armas do Armory continuam com os valores do próprio mod. Os filtros da v22
+e ataques originalmente sem adrenalina permanecem fora desse ajuste.
+
+## Base da v22
 # MundoCraftSync 1.1.0 — v22
 
 Valheim 1.0.32, Armory 1.39.1, ConditionalConfigSync 1.0.11 e CraftFromContainers 4.0.70.
-A pasta release contém o perfil e o ZIP usados na entrega. Para uma instalação nova,
+Na v22, a pasta release contém o perfil e o ZIP usados na entrega. Para uma instalação nova,
 importe o perfil r2z e extraia a pasta BepInEx do ZIP na raiz do perfil. No perfil
 v21 basta substituir a DLL pelo ZIP. Mantenha uma única cópia da extensão.
 

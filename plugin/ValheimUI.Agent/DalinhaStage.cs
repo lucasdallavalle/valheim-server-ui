@@ -283,6 +283,7 @@ namespace ValheimUI.Agent
                     var z = Bird(position, -forward);
                     queen = z.m_uid;
                     z.Set(ZDOVars.s_tamedName, "Dalinha");
+                    z.Set("eds_queen24".GetStableHashCode(), 1);
                     if (queenLevel > 1) z.Set(ZDOVars.s_level, queenLevel);
                     else if (scale > 1f) z.Set(ZDOVars.s_scaleHash, hen.transform.localScale * scale);
                 }

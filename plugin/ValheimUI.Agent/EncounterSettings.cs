@@ -8,8 +8,9 @@ namespace ValheimUI.Agent
     {
         // Stable bit positions shared with the admin form. Append only.
         internal static readonly string[] Ids = { "dalinha", "revenge", "fenrir", "trial", "party",
-            "watcher", "stranger", "rabbits", "deer", "seal", "chicks", "bear", "inspection", "fish" };
-        internal const string Defaults = "16383,1,5,1,100,60,40,30";
+            "watcher", "stranger", "rabbits", "deer", "seal", "chicks", "bear", "inspection", "fish",
+            "vaccine", "visions", "medic", "afterlife" };
+        internal const string Defaults = "262143,1,5,1,100,60,40,30";
         internal readonly string Csv;
         public readonly int Coal, Gear, FishChance, FishCount, Duration, Cooldown, MaxFish, MaxSeconds, BossChance, ForgeChance;
         internal readonly bool Auto;
@@ -39,7 +40,7 @@ namespace ValheimUI.Agent
         {
             if (csv == null || csv.Length > 48) return null;
             var parts = csv.Split(',');
-            int[] min = {0,0,1,0,0,1,15,1,1,15,0,0}, max = {16383,1,10,1,100,80,90,240,200,120,100,100};
+            int[] min = {0,0,1,0,0,1,15,1,1,15,0,0}, max = {262143,1,10,1,100,80,90,240,200,120,100,100};
             if (parts.Length != 8 && parts.Length != 10 && parts.Length != min.Length) return null;
             var n = new int[parts.Length];
             for (int i = 0; i < n.Length; i++)

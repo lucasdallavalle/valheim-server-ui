@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Alert, Button, Divider, Group, Modal, NumberInput, SimpleGrid, Stack, Switch, Text } from '@mantine/core'
 import { IconSettings } from '@tabler/icons-react'
-import { encounters, limits, parseSettings } from './encounters'
+import { limits, parseSettings, supportedEncounters } from './encounters'
 
-type Props = { settings: number[], saving: boolean, onSave: (csv: string, close: () => void) => void }
+type Props = { cinematic: boolean, dialogue: boolean, settings: number[], saving: boolean, onSave: (csv: string, close: () => void) => void }
 
-export function EncounterSettings({ settings, saving, onSave }: Props) {
+export function EncounterSettings({ cinematic, dialogue, settings, saving, onSave }: Props) {
   const [draft, setDraft] = useState<(number | string)[]>([])
   const [base, setBase] = useState('')
   const csv = draft.join(',')
@@ -36,11 +36,17 @@ export function EncounterSettings({ settings, saving, onSave }: Props) {
           <Switch label="Eventos automáticos" description="Dalinha é sempre manual. Desativar um evento também impede o início manual."
             checked={draft[1] === 1} disabled={saving} onChange={(e) => edit(1, Number(e.currentTarget.checked))} />
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            {encounters.map(([id, title], i) => (
+            {supportedEncounters(cinematic).map(([id, title], i) => (
               <Switch key={id} label={title} size="sm" checked={!!(Number(draft[0]) & (1 << i))}
                 disabled={saving} onChange={() => edit(0, Number(draft[0]) ^ (1 << i))} />
             ))}
           </SimpleGrid>
+          {cinematic && <Text size="sm" c="dimmed">
+            {dialogue
+              ? 'Os 18 eventos usam EnfermeirosDoSus 1.4.0 para exibir quem fala e tocar os efeitos sonoros.'
+              : 'As quatro cenas novas e o julgamento cinematográfico usam EnfermeirosDoSus 1.3.0.'}{' '}
+            Desativar a Experiência de Quase Morte cancela os agendamentos.
+          </Text>}
           <Divider label="Obliterador" labelPosition="left" />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             {field(2, 'Multiplicador de carvão comum')}

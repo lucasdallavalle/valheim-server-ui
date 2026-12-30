@@ -26,6 +26,10 @@ namespace ValheimUI.Agent
                 return Error("Não foi possível salvar os eventos.");
             }
             settings = next;
+            if (!settings.Enabled("afterlife"))
+                foreach (var session in sessions) session.AfterlifeUntil = 0;
+            if (Active(phase) && LocalScene(eventId) && !settings.Enabled(eventId))
+                BeginReturn(Aborted, Time.realtimeSinceStartup, "Evento desabilitado.");
             return new CommandResult { Ok = true, Message = "Eventos salvos." };
         }
 
@@ -36,13 +40,22 @@ namespace ValheimUI.Agent
             phase = Ritual;
             sceneDone = false;
             detail = null;
+            if (LocalScene(eventId))
+            {
+                healSent = false;
+                Cue(eventId);
+                if (!hasCinematic) Finish(Failed, "Cliente indisponível.");
+                return;
+            }
             if (eventId == "fish")
             {
                 rainDuration = rain.Seconds;
+                RainLog($"Iniciando chuva de {rain.Count} peixes por {rainDuration} s.");
                 fish = new ThorFish(center, rain, rainDuration - Math.Min(10, rainDuration / 4));
                 weather = new DalinhaWeather();
                 rainAnnounced = false;
                 if (rain.Victory) AnnounceFeast("Odin contempla sua vitória!");
+                else Say("Olhe para o céu. A rede hoje é por sua conta.");
             }
             else
             {
@@ -56,12 +69,12 @@ namespace ValheimUI.Agent
         {
             foreach (var s in sessions)
                 if (s.Data != null && Near(s.Data.GetPosition(), center, 60))
-                    ZRoutedRpc.instance.InvokeRoutedRPC(s.Peer.m_uid, "ShowMessage", (int)MessageHud.MessageType.Center, message);
+                    Speak(s, "fish", message);
         }
 
         private void AdvanceEncounter(ZDO z, float now)
         {
-            if (Attached(z) || z.GetPosition().y > 3000 || !AreaClear(z, 30) ||
+            if ((eventId == "vaccine" && !InPlains(z)) || Attached(z) || z.GetPosition().y > 3000 || !AreaClear(z, 30) ||
                 (eventId == "trial" && phase == Ritual && !Near(z.GetPosition(), center, 24)))
             {
                 BeginReturn(Aborted, now, "Encontro interrompido por segurança.");
@@ -77,13 +90,14 @@ namespace ValheimUI.Agent
                 else StartScene(z, now);
                 return;
             }
-            if (sceneDone) BeginReturn(Completed, now, eventId == "trial" ? null : "Encontro concluído.");
+            if (LocalScene(eventId)) AdvanceLocalScene(z, now);
+            else if (sceneDone) BeginReturn(Completed, now, eventId == "trial" ? null : "Encontro concluído.");
             else if (now - since > 310) BeginReturn(Aborted, now, "Tempo do encontro esgotado.");
         }
 
         internal void AnimateEncounter(float now)
         {
-            if (phase != Ritual || eventId == "dalinha" || sceneDone || now < nextFrame) return;
+            if (phase != Ritual || eventId == "dalinha" || LocalScene(eventId) || sceneDone || now < nextFrame) return;
             nextFrame = now + .1f;
             try
             {
@@ -102,7 +116,7 @@ namespace ValheimUI.Agent
                     }
                     weather.Render(5f + 70f * t / rainDuration, center, rain.Intensity);
                     float delay = Math.Min(10, rainDuration / 4);
-                    if (!rainAnnounced && t >= delay * .8f)
+                    if (!rainAnnounced && t >= Math.Max(4f, delay * .8f))
                     {
                         if (rain.Victory)
                         {

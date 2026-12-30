@@ -262,8 +262,8 @@ func TestDalinhaVisibilityAndDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := fakeAgent(t, cfg.Token, `{"ready":true,
-		"players":[{"name":"Freya","dalinha_token":"`+token+`"}],
-		"dalinha":{"phase":"ritual","run_id":"`+token+`","target_name":"Freya","detail":"private","participants":[{"id":"1234","name":"Sigurd","status":"cursed","online":false,"updated":123}]}}`)
+		"players":[{"name":"Freya","afterlife_armed":true,"dalinha_token":"`+token+`"}],
+		"dalinha":{"scene_version":24,"phase":"ritual","run_id":"`+token+`","target_name":"Freya","detail":"private","participants":[{"id":"1234","name":"Sigurd","status":"cursed","online":false,"updated":123}]}}`)
 	fi := &fakeInstances{paths: paths, inst: domain.Instance{
 		ID: "main", Config: domain.InstanceConfig{Port: 2456, BepInExEnabled: true},
 		Status: domain.InstanceStatus{InstanceID: "main", State: domain.StateRunning},
@@ -280,7 +280,7 @@ func TestDalinhaVisibilityAndDispatch(t *testing.T) {
 	assertPublic := func(v any) {
 		t.Helper()
 		raw, err := json.Marshal(v)
-		if err != nil || strings.Contains(string(raw), token) || strings.Contains(string(raw), "dalinha") || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "Sigurd") {
+		if err != nil || strings.Contains(string(raw), token) || strings.Contains(string(raw), "dalinha") || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "Sigurd") || strings.Contains(string(raw), "afterlife_armed") {
 			t.Fatalf("unexpected public payload: %s (%v)", raw, err)
 		}
 	}
@@ -302,6 +302,10 @@ func TestDalinhaVisibilityAndDispatch(t *testing.T) {
 		t.Fatalf("admin status lost on redaction: %+v %v", admin, err)
 	}
 	run := admin.Status.Dalinha
+	raw, err := json.Marshal(admin)
+	if err != nil || !strings.Contains(string(raw), `"afterlife_armed":true`) || !strings.Contains(string(raw), `"scene_version":24`) {
+		t.Fatal("cinematic state not available for admin")
+	}
 	if run.Phase != "ritual" || run.RunID != token || run.TargetName != "Freya" || run.Detail != "private" || admin.Status.Players[0].DalinhaToken != token {
 		t.Fatalf("incomplete admin response: %+v", admin.Status)
 	}

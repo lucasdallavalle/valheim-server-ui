@@ -515,6 +515,7 @@ func (s *Service) infoLocked(paths domain.InstancePaths, x *state, role domain.R
 		for _, p := range x.status.Players {
 			if !admin {
 				p.DalinhaToken = ""
+				p.AfterlifeArmed = false
 			}
 			if !p.Visible && !role.AtLeast(domain.RoleOperator) {
 				p.Position = nil

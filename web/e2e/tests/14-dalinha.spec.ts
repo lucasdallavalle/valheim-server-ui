@@ -21,7 +21,7 @@ async function mockManager(page: Page, role: Role = 'admin') {
   const state = {
     connected: true, refuse: false, reads: 0,
     players: [
-      { name: 'Lívia', uid: 3, host: 'steam3', dalinha_token: token },
+      { name: 'Lívia', uid: 3, host: 'steam3', dalinha_token: token, afterlife_armed: false },
       { name: 'Ivar', uid: 8, host: 'steam8', dalinha_token: '' },
     ],
     event: { phase: 'idle' } as Schemas['AgentStatus']['dalinha'],
@@ -46,7 +46,13 @@ async function mockManager(page: Page, role: Role = 'admin') {
         state.event.settings = command.message
         return request.fulfill({ json: { ok: true, message: '' } })
       }
+      if (command.command === 'encounter' && command.message === 'afterlife') {
+        state.players[0].afterlife_armed = !state.players[0].afterlife_armed
+        state.players[0].dalinha_token = state.players[0].afterlife_armed ? 'e'.repeat(32) : token
+        return request.fulfill({ json: { ok: true, message: 'Agendamento atualizado' } })
+      }
       state.event = {
+        scene_version: state.event?.scene_version,
         settings: state.event?.settings,
         event: command.command === 'encounter' ? command.message : undefined,
         phase: command.command === 'dalinha_abort' ? 'aborted' : 'preparing',
@@ -150,19 +156,21 @@ test('unavailable and expired sessions, missing agent, old agent and empty world
   expect(errors).toEqual([])
 })
 
-test('recovery blocks new events and retries the existing return by run ID', async ({ page }, info) => {
+test('recovery permits independent events and retries the existing return by run ID', async ({ page }, info) => {
   const { state, commands, errors } = await mockManager(page)
-  state.event = { phase: 'recovery', target_name: 'Lívia', detail: 'Aguardando a reconexão.' }
+  state.event = { phase: 'recovery', settings: '16383,1,5,1,100,60,40,30,200,120', target_name: 'Lívia', detail: 'Aguardando a reconexão.' }
   await page.goto(route)
   await expect(page.getByText('Retorno pendente')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Iniciar julgamento' })).toHaveCount(0)
+  await page.getByRole('combobox', {name: 'Evento', exact: true}).click()
+  await page.getByRole('option',{name:'Chuva de Peixes'}).click()
+  await expect(page.getByRole('combobox',{name:'Bioma da chuva'})).toBeVisible()
   const retry = page.getByRole('button', { name: 'Tentar retorno seguro' })
   await expect(retry).toBeDisabled()
   state.event.run_id = run
   await expect(retry).toBeEnabled()
   await page.screenshot({ path: info.outputPath('recovery.png') })
   await retry.click()
-  await expect(page.getByRole('button', { name: 'Iniciar julgamento' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Iniciar evento' })).toBeDisabled()
   expect(commands).toEqual([abort])
   expect(errors).toEqual([])
 })
@@ -272,6 +280,94 @@ test('configure encounters and manually start a storm by session token', async (
   await page.getByRole('button',{name:'Abortar evento'}).click()
   await expect(play).toBeDisabled()
   expect(commands).toEqual([config, {command:'encounter',target:token,message:'fish'}, abort])
+  expect(errors).toEqual([])
+})
+
+test('v24 preserves old toggles and schedules or cancels a death scene', async ({page}, info) => {
+  const {state, commands, errors} = await mockManager(page)
+  await page.setViewportSize({width: 1440, height: 960})
+  await page.emulateMedia({colorScheme: 'dark'})
+  state.event = {phase:'idle', scene_version:24, settings:'16383,1,5,1,100,60,40,30,200,120,100,50'}
+  await page.goto(route)
+  await expect(page.getByText(/Requer EnfermeirosDoSus 1.3.0/)).toBeVisible()
+  await expect(page.getByText(/F8 libera/)).toBeVisible()
+  await page.screenshot({path:info.outputPath('ritual-v24.png')})
+  await page.getByRole('button', {name:'Configurar eventos'}).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('switch')).toHaveCount(20)
+  for (const name of [/Campanha de Vacinação/, /Esquizofrenia/, /Atendimento de Emergência/, /Quase Morte/]) {
+    const toggle = dialog.getByRole('switch', {name})
+    await expect(toggle).not.toBeChecked()
+    await toggle.press('Space')
+  }
+  await page.screenshot({path:info.outputPath('settings-v24.png'),animations:'disabled'})
+  await dialog.getByRole('button', {name:'Salvar configurações'}).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('combobox', {name:'Evento'}).click()
+  await expect(page.getByRole('option')).toHaveCount(18)
+  await page.getByRole('option',{name:'Experiência de Quase Morte',exact:true}).click()
+  await page.getByRole('combobox',{name:'Jogador'}).click()
+  await page.getByRole('option',{name:'Lívia'}).click()
+  await page.getByRole('button',{name:'Agendar para a próxima morte'}).click()
+  await expect(page.getByText('Cena agendada para Lívia')).toBeVisible()
+  await page.getByRole('combobox',{name:'Jogador'}).click()
+  await page.getByRole('option',{name:'Lívia · agendado'}).click()
+  const cancel = page.getByRole('button',{name:'Cancelar agendamento'})
+  await expect(cancel).toBeVisible()
+  await page.screenshot({path:info.outputPath('afterlife-v24.png')})
+  await cancel.click()
+  await expect(page.getByText('Cena agendada para Lívia')).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Agendar para a próxima morte'})).toBeDisabled()
+  const toggle = {command:'encounter', target:token, message:'afterlife'}
+  expect(commands).toEqual([{command:'encounter_config',message:'262143,1,5,1,100,60,40,30,200,120,100,50'},toggle,{...toggle,target:'e'.repeat(32)}])
+  expect(errors).toEqual([])
+})
+
+for (const [title,id,rule] of [
+  ['Campanha de Vacinação','vaccine',/deve estar nas Planícies/],
+  ['A Esquizofrenia Viking','visions',/maldição deve estar ativa/],
+  ['Atendimento de Emergência','medic',/exige menos de 10%/],
+] as const) {
+  test('v24 manual event ' + id, async ({page},info) => {
+    const {state,commands,errors} = await mockManager(page)
+    state.event = {phase:'idle', scene_version:24, settings:'262143,1,5,1,100,60,40,30,200,120,100,50'}
+    await page.goto(route)
+    await page.getByRole('combobox',{name:'Evento'}).click()
+    await page.getByRole('option',{name:title}).click()
+    await expect(page.getByText(rule)).toBeVisible()
+    await page.getByRole('combobox',{name:'Jogador'}).click()
+    await page.getByRole('option',{name:'Lívia'}).click()
+    await page.screenshot({path:info.outputPath(id+'.png')})
+    await page.getByRole('button',{name:'Iniciar evento'}).click()
+    await page.getByRole('button',{name:'Abortar evento'}).click()
+    await expect(page.getByRole('button',{name:'Iniciar evento'})).toBeDisabled()
+    expect(commands).toEqual([{command:'encounter', target:token, message:id},abort])
+    expect(errors).toEqual([])
+  })
+}
+
+test('v25 shows named captions and effects for all 18 encounters', async ({page}, info) => {
+  const {state,commands,errors} = await mockManager(page)
+  state.event = {phase:'idle', scene_version:25, settings:'262143,1,5,1,100,60,40,30,200,120,100,50'}
+  await page.goto(route)
+  const select = page.getByRole('combobox',{name:'Evento'})
+  await select.click()
+  const options = page.getByRole('option')
+  await expect(options).toHaveCount(18)
+  const titles = await options.allTextContents()
+  for (const title of titles) {
+    await page.getByRole('option',{name:title,exact:true}).click()
+    await expect(page.getByText(/EnfermeirosDoSus 1\.4\.0/)).toBeVisible()
+    await expect(page.getByText(/não precisam instalar nada/)).toHaveCount(0)
+    await select.click()
+  }
+  await page.getByRole('option',{name:'Vingança de Dalinha'}).click()
+  await expect(page.getByText(/28 s/)).toBeVisible()
+  await page.screenshot({path:info.outputPath('revenge-v25.png')})
+  await page.getByRole('button',{name:'Configurar eventos'}).click()
+  await expect(page.getByRole('dialog').getByText(/18 eventos/)).toBeVisible()
+  await page.screenshot({path:info.outputPath('settings-v25.png'),animations:'disabled'})
+  expect(commands).toEqual([])
   expect(errors).toEqual([])
 })
 

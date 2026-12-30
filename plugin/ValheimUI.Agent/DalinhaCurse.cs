@@ -53,6 +53,7 @@ namespace ValheimUI.Agent
             {
                 var session = sessions.FirstOrDefault(s => s.Character == character && s.Player == player);
                 if (session == null) return;
+                Afterlife(session);
                 string path = CursePath(session.Host, player);
                 if (!File.Exists(path)) return;
                 string pending = Path.ChangeExtension(path, "revenge");
@@ -82,8 +83,7 @@ namespace ValheimUI.Agent
                 }
                 session.RevengeAt = 0;
                 if (session.RevengePath != path || !File.Exists(path)) return;
-                ZRoutedRpc.instance.InvokeRoutedRPC(session.Peer.m_uid, "ShowMessage",
-                    (int)MessageHud.MessageType.Center, "Dalinha recebe sua vingança");
+                Speak(session, "revenge", "Dalinha recebe sua vingança");
                 File.Delete(path);
             }
             catch (Exception e) { session.RevengeAt = 0; CurseError(e); }

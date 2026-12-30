@@ -1,13 +1,17 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 using static ValheimUI.Dalinha.Protocol;
 
 namespace ValheimUI.Agent
 {
-    // One outstanding trip per world. Persist before the first network call.
+    // Keep the legacy file intact and store concurrent pending trips by run.
     internal sealed class DalinhaReturn
     {
+        private string savedPath;
+        internal bool Automatic = true;
+        internal string Event = "dalinha";
         public string Run, Host;
         public long Player;
         public Vector3 Point;
@@ -29,6 +33,7 @@ namespace ValheimUI.Agent
             Validate();
             string path = PathFor(world);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
+            if (File.Exists(path)) path += "." + Run;
             string temp = path + "." + Run + ".tmp";
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var w = new BinaryWriter(file))
@@ -47,11 +52,30 @@ namespace ValheimUI.Agent
                 file.Flush(true);
             }
             File.Move(temp, path);
+            savedPath = path;
         }
 
-        public static DalinhaReturn Load(long world)
+        public static DalinhaReturn Load(long world) => Read(world, PathFor(world));
+
+        internal static IEnumerable<DalinhaReturn> Pending(long world)
         {
-            string path = PathFor(world);
+            var path = PathFor(world);
+            var legacy = Load(world);
+            if (legacy != null) yield return legacy;
+            string dir = Path.GetDirectoryName(path);
+            if (!Directory.Exists(dir)) yield break;
+            foreach (var file in Directory.GetFiles(dir, Path.GetFileName(path) + ".*"))
+            {
+                string id = Path.GetExtension(file).TrimStart('.');
+                if (!IsId(id)) continue;
+                var entry = Read(world, file);
+                if (entry == null || entry.Run != id) throw new InvalidDataException("Retorno inconsistente.");
+                yield return entry;
+            }
+        }
+
+        private static DalinhaReturn Read(long world, string path)
+        {
             if (!File.Exists(path)) return null;
             using (var r = new BinaryReader(File.OpenRead(path)))
             {
@@ -63,13 +87,14 @@ namespace ValheimUI.Agent
                     Yaw = r.ReadSingle(), Created = new DateTime(r.ReadInt64(), DateTimeKind.Utc)
                 };
                 record.Validate();
+                record.savedPath = path;
                 return record;
             }
         }
 
         public void Clear(long world)
         {
-            if (Load(world)?.Run == Run) File.Delete(PathFor(world));
+            if (savedPath != null && Read(world, savedPath)?.Run == Run) File.Delete(savedPath);
         }
     }
 }

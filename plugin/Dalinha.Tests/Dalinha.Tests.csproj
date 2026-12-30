@@ -5,6 +5,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../ValheimUI.Agent/VictoryRain.cs;../ValheimUI.Agent/EncounterSchedule.cs;../ValheimUI.Agent/EncounterSettings.cs;../ValheimUI.Agent/FishRain.cs;../ValheimUI.Agent/EncounterController.cs;../ValheimUI.Agent/DalinhaAttacks.cs;../ValheimUI.Agent/DalinhaCurse.cs;../ValheimUI.Agent/DalinhaRoster.cs;../DalinhaProtocol.cs;../ValheimUI.Agent/DalinhaServer.cs;../ValheimUI.Agent/Json.cs;../ValheimUI.Agent/DalinhaReturn.cs" />
+    <Compile Include="../ValheimUI.Agent/CinematicEvents.cs;../ValheimUI.Agent/VictoryRain.cs;../ValheimUI.Agent/EncounterSchedule.cs;../ValheimUI.Agent/EncounterSettings.cs;../ValheimUI.Agent/FishRain.cs;../ValheimUI.Agent/EncounterController.cs;../ValheimUI.Agent/DalinhaAttacks.cs;../ValheimUI.Agent/DalinhaCurse.cs;../ValheimUI.Agent/DalinhaRoster.cs;../DalinhaProtocol.cs;../ValheimUI.Agent/DalinhaServer.cs;../ValheimUI.Agent/Json.cs;../ValheimUI.Agent/DalinhaReturn.cs" />
   </ItemGroup>
 </Project>

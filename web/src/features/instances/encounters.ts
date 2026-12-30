@@ -14,7 +14,22 @@ export const encounters = [
   ['bear', 'O Encontro', 'Um urso encontra os bigodudos.'],
   ['inspection', 'A Inspeção da Prefeitura', 'Uma comitiva de Dvergr aparece perto da base para a inspeção.'],
   ['fish', 'Chuva de Peixes', 'Uma oferenda generosa no Obliterador pode provocar uma tempestade com peixes que o jogador pode recolher.'],
+  ['vaccine', 'Campanha de Vacinação', 'Nas Planícies, 12 mosquitos cercam o jogador. O Enfermeiro Cláudio avança e recupera toda a vida do personagem.'],
+  ['visions', 'A Esquizofrenia Viking', 'Só o jogador amaldiçoado vê as aparições. Primeiro vêm as galinhas e os cacarejos. No fim, os vikings próximos parecem galinhas.'],
+  ['medic', 'Atendimento de Emergência', 'Com menos de 10% de vida, o jogador recebe a visita de dois bigodudos. Eles dão um atestado e curam o equivalente a 50% da vida máxima.'],
+  ['afterlife', 'Experiência de Quase Morte', 'Ao morrer, o jogador encontra Odin e Dalinha antes de renascer normalmente. O agendamento vale por 30 minutos e expira se o jogador sair.'],
 ] as const
+
+export const sceneDurations: Record<string, string> = {
+  visions: '24 s', revenge: '28 s', chicks: '20 s',
+  watcher: 'até 26 s', fenrir: 'até 21 s', rabbits: 'até 26 s',
+}
+
+const firstCinematic = encounters.findIndex(([id]) => id === 'vaccine')
+
+export function supportedEncounters(cinematic: boolean) {
+  return encounters.slice(0, cinematic ? encounters.length : firstCinematic)
+}
 
 export const fishingRegions = [
   {value: 'all', label: 'Todos os biomas', fish: 'Todas as 12 espécies'},

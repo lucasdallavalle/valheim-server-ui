@@ -10,7 +10,7 @@ import { EmptyState, LoadError, SectionCard, StatusPill } from '../../ui'
 import { useAgentCommand, useDalinhaAgent } from '../agent/useAgent'
 import { ForbiddenPage } from '../system'
 import { EncounterSettings } from './EncounterSettings'
-import { encounters, fishingRegions, parseSettings } from './encounters'
+import { fishingRegions, parseSettings, sceneDurations, supportedEncounters } from './encounters'
 import classes from './EventsTab.module.css'
 
 type Phase = Schemas['DalinhaStatus']['phase']
@@ -28,15 +28,15 @@ const phases: Record<Phase, string> = {
 
 const scenes = [
   { phase: 'preparing', icon: IconCloudStorm, name: 'Convocação', description: 'A neblina fecha e a tempestade começa.' },
-  { phase: 'travelling', icon: IconMapPin, name: 'Chegada às pedras', description: 'Dois círculos recebem o jogador. A 3 m, 20 galinhas correm em sentido horário. A 6 m, 12 vikings carecas de bigode grosso dançam em sentido anti-horário com as velinhas da Hildir.' },
-  { phase: 'ritual', icon: IconFlame, name: 'O anúncio', description: 'As galinhas pegam fogo uma a uma. Os vikings se ajoelham e o chão treme junto com a mensagem que anuncia Dalinha.' },
+  { phase: 'travelling', icon: IconMapPin, name: 'Chegada às pedras', cinema: 'O movimento fica bloqueado por instantes enquanto a câmera gira e o personagem dança e se ajoelha.', description: 'Dois círculos recebem o jogador. A 3 m, 20 galinhas correm em sentido horário. A 6 m, 12 vikings carecas de bigode grosso dançam em sentido anti-horário com as velinhas da Hildir.' },
+  { phase: 'ritual', icon: IconFlame, name: 'O anúncio', cinema: 'A câmera treme antes da chegada de Dalinha gigante.', description: 'As galinhas pegam fogo uma a uma. Os vikings se ajoelham e o chão treme junto com a mensagem que anuncia Dalinha.' },
   { phase: 'ritual', icon: IconHeart, name: 'A escolha', description: 'Quando Dalinha se aproxima, o jogador tem 20 s para interagir e fazer carinho. “Dalinha perdoa você.” O carinho revoga uma maldição anterior. A dança recomeça com fogos. Atacar enquanto Dalinha estiver em cena, mesmo sem acertar, ou deixar o tempo acabar provoca a maldição. Um raio pode deixar o jogador com 1 HP. Os bigodudos fazem sinal de não. O ritual termina sem fogos.' },
-  { phase: 'returning', icon: IconArrowBackUp, name: 'Retorno', description: 'Se sobreviver, o jogador volta ao ponto de partida. Com perdão, lê “Ninguém vai acreditar em você.” Com maldição, lê “Odin se envergonha de você, Dalinha jamais esquecerá”. Se a maldição continuar ativa, na próxima morte aparece “Dalinha recebe sua vingança”.' },
+  { phase: 'returning', icon: IconArrowBackUp, name: 'Retorno', cinema: 'A tela escurece durante a viagem de volta.', description: 'Se sobreviver, o jogador volta ao ponto de partida. Com perdão, lê “Ninguém vai acreditar em você.” Com maldição, lê “Odin se envergonha de você, Dalinha jamais esquecerá”. Se a maldição continuar ativa, na próxima morte aparece “Dalinha recebe sua vingança”.' },
 ]
 
 const validToken = (value?: string): value is string => !!value && /^(?!0{32}$)[a-f0-9]{32}$/.test(value)
 
-function playerOptions(players: AgentPlayer[]) {
+function playerOptions(players: AgentPlayer[], afterlife: boolean) {
   return players.map((player, index) => {
     const duplicate = players.some((other) => other !== player && other.name === player.name)
     const name = duplicate ? `${player.name} · ${player.host || player.character_id}` : player.name
@@ -44,7 +44,7 @@ function playerOptions(players: AgentPlayer[]) {
     const enabled = validToken(token) && !!player.name.trim()
     return {
       value: enabled ? token : `unavailable-${index}`,
-      label: enabled ? name : `${name || 'Sem nome'} · indisponível`,
+      label: enabled ? (afterlife && player.afterlife_armed ? name + ' · agendado' : name) : `${name || 'Sem nome'} · indisponível`,
       disabled: !enabled,
     }
   })
@@ -83,16 +83,22 @@ export function EventsTab({ id }: { id: string }) {
   const { phase, run_id: runId, target_name: target, detail } = event
   const active = scenes.some((scene) => scene.phase === phase)
   const recovering = phase === 'recovery'
+  const dialogue = (event.scene_version ?? 0) >= 25
+  const cinematic = (event.scene_version ?? 0) >= 24
+  const encounters = supportedEncounters(cinematic)
   const settings = parseSettings(event.settings)
   const badSettings = event.settings !== undefined && !settings
   const mask = settings?.[0] ?? (badSettings ? 0 : 1)
-  const locked = active || recovering
-  const chosen = locked ? event.event || 'dalinha' : settings ? choice : 'dalinha'
+  const locked = active
+  const supportedChoice = settings && encounters.some(([id]) => id === choice)
+  const chosen = locked ? event.event || 'dalinha' : supportedChoice ? choice : 'dalinha'
   const index = encounters.findIndex(([key]) => key === chosen)
   const enabled = index >= 0 && !!(mask & (1 << index))
   const canChooseBiome = chosen === 'fish' && settings !== null && settings.length >= 10
   const region = fishingRegions.find((item) => item.value === biome)
   const dalinha = chosen === 'dalinha'
+  const afterlife = chosen === 'afterlife'
+  const cinematicScene = cinematic && (dalinha || ['vaccine', 'medic', 'visions', 'afterlife'].includes(chosen))
   const title = encounters[index]?.[1] ?? 'Evento em andamento'
   const recent = encounters.find(([key]) => key === event.event)?.[1]
   const statusText = event.event && event.event !== 'dalinha'
@@ -100,7 +106,7 @@ export function EventsTab({ id }: { id: string }) {
         aborted: 'Evento cancelado', failed: 'Falha no evento' })[phase]
     : phases[phase]
   const saving = command.isPending && command.variables?.command === 'encounter_config'
-  const options = playerOptions(status.players)
+  const options = playerOptions(status.players, afterlife)
   const available = options.filter((option) => !option.disabled)
   const selected = available.some((option) => option.value === token)
     ? status.players.find((player) => player.dalinha_token === token)
@@ -111,12 +117,16 @@ export function EventsTab({ id }: { id: string }) {
   return (
     <SectionCard
       title={title}
-      description={dalinha ? 'Evento de cerca de 2 minutos, executado no servidor. Os jogadores não precisam instalar nada.'
+      description={dialogue
+        ? (dalinha ? 'Julgamento de cerca de 2 minutos. ' : '') + 'Falas identificadas e efeitos sonoros no jogo. Requer EnfermeirosDoSus 1.4.0 no PC do jogador.'
+        : cinematicScene
+        ? (dalinha ? 'Julgamento cinematográfico de cerca de 2 minutos. ' : '') + 'Requer EnfermeirosDoSus 1.3.0 no PC do jogador.'
+        : dalinha ? 'Evento de cerca de 2 minutos, executado no servidor. Os jogadores não precisam instalar nada.'
         : 'Evento executado no servidor. Os jogadores não precisam instalar nada.'}
       actions={
         <Group gap="sm">
           <span role="status"><StatusPill color={tone} pulse={active}>{statusText}</StatusPill></span>
-          {settings && !locked && <EncounterSettings settings={settings} saving={command.isPending}
+          {settings && !locked && <EncounterSettings key={event.scene_version} cinematic={cinematic} dialogue={dialogue} settings={settings} saving={command.isPending}
             onSave={(message, close) => command.mutate({ command: 'encounter_config', message }, {
               onSuccess: (res) => { if (res.ok) close() },
             })} />}
@@ -145,9 +155,9 @@ export function EventsTab({ id }: { id: string }) {
             </Alert>
           )}
           {recovering && (
-            <Text size="sm">Aguarde o jogador se reconectar e confirme o retorno antes de iniciar outro julgamento.</Text>
+            <Text size="sm">A chuva e os demais eventos continuam disponíveis. Só uma nova viagem do personagem pendente precisa aguardar o retorno.</Text>
           )}
-          {active || recovering ? (
+          {(active || recovering) && (
             <Button
               variant="light" color={recovering ? 'straw' : 'blood'}
               leftSection={recovering ? <IconArrowBackUp size={16} /> : <IconPlayerStop size={16} />}
@@ -157,7 +167,8 @@ export function EventsTab({ id }: { id: string }) {
             >
               {recovering ? 'Tentar retorno seguro' : phase === 'returning' ? 'Retornando ao ponto de partida' : dalinha ? 'Abortar julgamento' : 'Abortar evento'}
             </Button>
-          ) : status.players.length === 0 ? (
+          )}
+          {active ? null : status.players.length === 0 ? (
             <EmptyState compact icon={<IconUsers size={18} />} title="Nenhum jogador conectado" />
           ) : (
             <>
@@ -173,6 +184,13 @@ export function EventsTab({ id }: { id: string }) {
                   ? 'Aguarde o servidor confirmar a sessão dos personagens indisponíveis.'
                   : undefined}
               />
+              {selected && afterlife && (
+                <Text size="sm" aria-live="polite">
+                  {selected.afterlife_armed
+                    ? `O cancelamento vale apenas para ${selected.name} nesta sessão.`
+                    : `A cena será reservada para a próxima morte de ${selected.name}.`}
+                </Text>
+              )}
               {selected && dalinha && (
                 <Text size="sm" aria-live="polite">“{selected.name}, seu julgamento chegou.”</Text>
               )}
@@ -189,29 +207,43 @@ export function EventsTab({ id }: { id: string }) {
                   })
                 }}
               >
-                {dalinha ? 'Iniciar julgamento' : 'Iniciar evento'}
+                {dalinha ? 'Iniciar julgamento' : afterlife
+                  ? selected?.afterlife_armed ? 'Cancelar agendamento' : 'Agendar para a próxima morte'
+                  : 'Iniciar evento'}
               </Button>
             </>
           )}
+          {cinematicScene && <Text size="sm">
+            F8 libera a câmera e os controles e interrompe os efeitos locais. O evento no servidor continua.
+          </Text>}
           {dalinha && <Text size="sm" c="dimmed">
             O julgamento aguarda o fim do combate. Perigo em até 25 m reinicia a contagem. Andar por 10 s seguidos após o aviso pode provocar um raio para ficar com 1 HP. Perigo próximo pode impedir o raio. Dano simultâneo pode matar o personagem. O teleporte ocorre aos 31 s da preparação, mesmo em movimento. Outros jogadores próximos podem ver os efeitos.
           </Text>}
         </Stack>
         {dalinha ? <ol className={classes.scenes} aria-label="Roteiro">
-          {scenes.map(({ phase: step, icon: Icon, name: title, description }) => (
+          {scenes.map(({ phase: step, icon: Icon, name: title, description, cinema }) => (
             <li key={title} data-live={step === phase || undefined}>
               <Icon size={18} stroke={1.7} aria-hidden />
               <div>
                 <Text size="sm" fw={600}>{title}</Text>
                 <Text size="sm" c="dimmed">{description}</Text>
+                {cinematic && cinema && <Text size="sm" c="dimmed">{cinema}</Text>}
               </div>
             </li>
           ))}
         </ol> : (
           <Stack gap="sm" className={classes.scenes}>
+            {dialogue && sceneDurations[chosen] && (
+              <Text size="sm" fw={600}>Duração · {sceneDurations[chosen]}</Text>
+            )}
+            {afterlife && !locked && status.players.some((player) => player.afterlife_armed) && (
+              <Text size="sm" fw={600}>
+                Cena agendada para {status.players.filter((player) => player.afterlife_armed).map((player) => player.name).join(', ')}
+              </Text>
+            )}
             <Group gap="xs">
               <IconPlayerPlay size={18} aria-hidden />
-              <Text fw={600} size="sm">{locked ? 'Em andamento' : 'Início manual'}</Text>
+              <Text fw={600} size="sm">{locked ? 'Em andamento' : afterlife ? 'Na próxima morte' : 'Início manual'}</Text>
             </Group>
             {canChooseBiome && !locked ? (
               <Stack gap={6}>
@@ -225,7 +257,11 @@ export function EventsTab({ id }: { id: string }) {
             ) : <Text size="sm">{locked && chosen === 'fish' ? 'Recolha os peixes antes que a tempestade acabe.' : encounters[index]?.[2]}</Text>}
             {!locked && (
               <Text size="sm" c="dimmed">
-                O início manual dispensa o sorteio e os requisitos de ativação automática. A proteção contra combate continua valendo.
+                {afterlife ? 'O agendamento manual dispensa o sorteio de 5% e vale para uma única morte.'
+                  : chosen === 'medic' ? 'Após o combate há 30% de chance de atendimento. O início manual dispensa o sorteio, mas exige menos de 10% de vida e uma área segura.'
+                  : chosen === 'visions' ? 'A maldição deve estar ativa e o jogador precisa estar fora de combate.'
+                  : chosen === 'vaccine' ? 'O jogador deve estar nas Planícies e fora de combate. Os mosquitos são apenas visuais.'
+                  : 'O início manual dispensa o sorteio e os requisitos de ativação automática. A proteção contra combate continua valendo.'}
               </Text>
             )}
           </Stack>

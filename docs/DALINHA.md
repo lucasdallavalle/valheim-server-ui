@@ -1,18 +1,18 @@
 # A Ascensão de Dalinha
 
-Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão be0c4a3-eventos.17 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A extensão roda integralmente no servidor. Os jogadores não instalam arquivos adicionais para ela. Outros mods do mundo continuam com os próprios requisitos.
+Pacote integrado para Linux amd64, baseado em Valheim Server UI 1.21.3, revisão dalinha-v25 com a extensão Dalinha e edição de regras ao vivo. Compilação contra Valheim l-1.0.32, build 27032955. O ambiente de referência usa BepInExPack 5.4.2360. A v25 usa MundoCraftSync 1.4.0 na VPS e nos PCs. Instale o [EnfermeirosDoSus 1.4.0](https://thunderstore.io/c/valheim/p/EnfermeirosDoSus/EnfermeirosDoSus/) no perfil de cada jogador. F8 libera os controles e a câmera. O servidor continua responsável pelo julgamento e pelo retorno. Outros mods do mundo continuam com os próprios requisitos.
 
 ## Eventos
 
 Em **Eventos**, escolha o encontro e a sessão do jogador e clique em **Iniciar evento**. Somente administradores veem os controles. **Configurar eventos** permite escolher quais ficam disponíveis, desligar os sorteios e ajustar o Obliterador e a chuva. Desativar um encontro impede novas execuções inclusive manuais. Para interromper uma execução em curso, use o botão de cancelamento. Uma instância executa um encontro por vez.
 
-O modo manual ignora sorteio, bioma, horário, oferenda e histórico do personagem. As proteções de combate continuam ativas. Só o Tribunal e a Ascensão levam o personagem às pedras e tentam devolvê-lo ao ponto registrado. A proteção de recuperação da viagem também vale para o Tribunal. Os outros encontros mantêm o jogador no lugar, livre para andar. Outros jogadores podem ver figuras e clima, e pegar recompensas.
+O disparo manual dispensa o sorteio. Vacinação, Visões e Atendimento mantêm os requisitos indicados na tabela. As proteções de combate continuam ativas. Só o Tribunal e a Ascensão levam o personagem às pedras e tentam devolvê-lo ao ponto registrado. A proteção de recuperação da viagem também vale para o Tribunal. Os outros encontros mantêm o jogador no lugar, livre para andar. Outros jogadores podem ver figuras e clima, e pegar recompensas.
 
 O sorteio começa após 15 minutos de sessão, com 8% de chance a cada cinco minutos. Exige 30 segundos sem perigo num raio de 30 m. A pausa entre encontros sorteados é de 45 minutos por personagem e 24 horas para o mesmo encontro. Os intervalos ficam na memória do servidor. A chuva segue regras próprias. A Ascensão é sempre manual. O arquivo privado `BepInEx/config/valheimui-agent/encounters-<mundo>.csv` guarda as configurações. Inclua-o no backup junto aos registros da Dalinha.
 
 | Encontro | Condição do sorteio e cena |
 | --- | --- |
-| Vingança de Dalinha | Personagem amaldiçoado. As galinhas somem com um trovão sem consumir a maldição. |
+| Vingança de Dalinha | Personagem amaldiçoado. Em 28 segundos, as galinhas somem com um trovão sem consumir a maldição. |
 | Saudade do Fenrir | Montanhas. Aproxime-se da fogueira. O Fenring fica inclinado, pois o modelo não oferece animação de sentar. |
 | Tribunal dos Porcos | Doze javalis e um troll com bastão fazem o julgamento nas pedras. |
 | Festa dos Bigodudos | Os dançarinos seguem o jogador. Use /dance em até 30 segundos. |
@@ -21,10 +21,16 @@ O sorteio começa após 15 minutos de sessão, com 8% de chance a cada cinco min
 | A Multiplicação | Aproxime-se das lebres para vê-las se multiplicar. |
 | A Floresta Está Julgando Você | Após caçar um veado, outros veados aparecem. |
 | A Foca Perdida | Montanhas ou Ashlands. |
-| A Paternidade | Vinte pintinhos seguem o jogador por um minuto. |
+| A Paternidade | Vinte pintinhos seguem o jogador por 20 segundos. |
 | O Encontro | Um urso e dois bigodudos. |
 | A Inspeção da Prefeitura | Perto de construções de jogadores. Três Dvergr fiscalizam a obra. |
 | Chuva de Peixes | Obliterador, Forja de Potencial, vitória de grupo ou disparo manual. |
+| Campanha de Vacinação | Planícies, 18 segundos. |
+| Visões | Exige maldição. Dura 24 segundos. O sorteio automático requer uma base. |
+| Atendimento de Emergência | Vida abaixo de 10%. A cura se limita à metade da vida máxima. |
+| Experiência de Quase Morte | O disparo manual agenda a próxima morte por até 30 minutos na mesma sessão. |
+
+As 18 cenas usam falas identificadas e efeitos locais. O Observador avança mesmo se o jogador ficar parado. Para conferir os roteiros sem abrir o jogo, execute `dotnet run --project plugin/EncounterChecks`. O teste usa o código das cenas com objetos simulados. A validação de som e imagem exige um cliente conectado.
 
 O agente só atribui um abate quando recebe o estado de morte com um único atacante identificável. O abate habilita o sorteio por seis minutos. Abates compartilhados ou dados incompletos podem impedir esses encontros.
 
@@ -110,7 +116,8 @@ O painel envia mudanças de regras ao agente no mundo em execução. O agente so
 1. Verifique o arquivo SHA256SUMS com `sha256sum -c SHA256SUMS` na pasta extraída. Use uma instância de teste, mundo e personagens descartáveis e portas separadas. Não substitua o ambiente em uso.
 2. Com a instância de teste e o painel de teste parados, preserve cópias do executável, do banco do painel, das configurações, do agente e do mundo. No layout nativo, o executável fica em `/var/lib/valheim/bin/valheim-ui`. Instale ali o executável de mesmo nome extraído de `valheim-ui_linux_amd64.tar.gz` com as permissões do anterior. O frontend e o agente estão embutidos.
 3. Para um servidor com BepInEx e agente já configurados, extraia `plugins/ValheimUI.Agent.dll` de `valheim-ui-agent.zip` e substitua somente a DLL correspondente sob `server/BepInEx/plugins/` na cópia. Mantenha apenas uma cópia carregável e preserve o arquivo de configuração. Em instalação limpa, use o instalador de BepInEx e do agente do próprio painel. O número de versão base permanece 1.21.3. Verifique a aba Eventos e a ausência de aviso de agente incompatível.
-4. Inicie o painel e a instância de teste. Confirme o carregamento do agente no log e mantenha o intervalo de captura em 500 ms. Atualizações oficiais podem substituir a extensão. Para reverter, encerre o julgamento, confira a volta e restaure os arquivos anteriores com os serviços de teste parados. Não descarte um retorno pendente.
+4. Configure o [MundoCraftSync](../plugin/MundoCraftSync/README.md) na instância e nos clientes de teste. Use o script de build do agente com o argumento `1.21.3` para gerar a versão de distribuição. A compilação local padrão identifica o agente como `0.0.0`.
+5. Inicie o painel e a instância de teste. Confirme o carregamento do agente no log e mantenha o intervalo de captura em 500 ms. Atualizações oficiais podem substituir a extensão. Para reverter, encerre o julgamento, confira a volta e restaure os arquivos anteriores com os serviços de teste parados. Não descarte um retorno pendente.
 
 ## Punição antes da viagem
 
@@ -135,6 +142,12 @@ Com os dois círculos em movimento, aparece “Você deve dançar para cumprir s
 O jogo não envia um comando de carinho exclusivo para Hen. O agente reconhece o efeito de rede fx_chicken_pet originado pelo cliente escolhido a até 60 cm da ave, com o personagem a até 5 m. A detecção depende da entrega desse efeito e pode falhar com latência ou se houver outra galinha muito próxima. O agente reconhece as animações de ataques primários e secundários das armas e dos punhos, incluindo combos, apenas na conexão e no personagem selecionados. Também aceita um acerto direto confirmado contra Dalinha. Não é necessário ativar o PvP. Cliques que o cliente não converte em ataque ou animações de mods desconhecidas podem não ser detectados.
 
 **Abortar julgamento** interrompe os efeitos e solicita a volta se a viagem já começou. Só há um julgamento por instância. O retorno é registrado antes da ida em `BepInEx/config/valheimui-agent/dalinha-<mundo>.return`. O arquivo contém informações privadas. Proteja-o e não o publique. A recuperação automática exige o mesmo mundo, plataforma e personagem, perto das pedras, dentro de 15 minutos. Em caso de falha, confira a posição e use **Tentar retorno seguro** com o mesmo personagem nas pedras. O botão usa o registro salvo e não aceita coordenadas manuais. Se necessário, leve o personagem de volta à origem por meios normais e repita a confirmação. Morte detectada durante o ritual preserva o renascimento normal.
+
+### Retornos independentes (v20)
+
+Apenas um evento pode estar em execução. Um retorno pendente impede somente outra viagem da mesma combinação de conta e personagem. A chuva, a configuração e os demais encontros permanecem disponíveis. A aba Eventos oferece **Tentar retorno seguro** quando não há uma cena em andamento e prioriza uma pendência de personagem online. A confirmação exige que o personagem esteja nas pedras em segurança ou já tenha voltado à origem.
+
+O primeiro registro usa o caminho antigo. Viagens adicionais usam o sufixo `.return.<id>`. Preserve todos os registros nos backups. Antes de voltar a uma versão antiga, resolva os retornos adicionais, pois ela só reconhece o caminho antigo. Os registros do agente com prefixo Thor indicam sorteio, espera, intervalo, expiração ou início da chuva. Oferendas já expiradas não são reproduzidas.
 
 ## Ambiente e validação
 

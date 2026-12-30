@@ -73,13 +73,14 @@ type Vec3 struct {
 // omitted for players who hide their map position unless the caller may see
 // everything (operator and above).
 type AgentPlayer struct {
-	UID          int64  `json:"uid"`
-	Name         string `json:"name"`
-	Host         string `json:"host"`
-	CharacterID  string `json:"character_id,omitempty"`
-	DalinhaToken string `json:"dalinha_token,omitempty"`
-	Visible      bool   `json:"visible"`
-	Position     *Vec3  `json:"position,omitempty"`
+	UID            int64  `json:"uid"`
+	Name           string `json:"name"`
+	Host           string `json:"host"`
+	CharacterID    string `json:"character_id,omitempty"`
+	DalinhaToken   string `json:"dalinha_token,omitempty"`
+	AfterlifeArmed bool   `json:"afterlife_armed,omitempty"`
+	Visible        bool   `json:"visible"`
+	Position       *Vec3  `json:"position,omitempty"`
 }
 
 type AgentWorld struct {
@@ -113,6 +114,7 @@ type DalinhaParticipant struct {
 
 // DalinhaStatus is included only in administrators' direct status responses.
 type DalinhaStatus struct {
+	SceneVersion int                  `json:"scene_version,omitempty"`
 	Participants []DalinhaParticipant `json:"participants"`
 	Event        string               `json:"event,omitempty"`
 	Settings     string               `json:"settings,omitempty"`
@@ -471,13 +473,15 @@ type MapRenderRequest struct {
 
 var fishBiomes = []string{"fish:meadows", "fish:forest", "fish:swamp", "fish:mountain", "fish:plains", "fish:mistlands", "fish:ashlands", "fish:ocean", "fish:deepnorth"}
 
-var encounterIDs = []string{"revenge", "fenrir", "trial", "party", "watcher", "stranger", "rabbits", "deer", "seal", "chicks", "bear", "inspection", "fish"}
+var encounterIDs = []string{"revenge", "fenrir", "trial", "party", "watcher", "stranger", "rabbits", "deer", "seal", "chicks", "bear", "inspection", "fish", "vaccine", "visions", "medic", "afterlife"}
 
 func validEncounterSettings(raw string) bool {
 	if len(raw) > 48 {
 		return false
 	}
-	bounds := [][2]int{{0, 16383}, {0, 1}, {1, 10}, {0, 1}, {0, 100}, {1, 80}, {15, 90}, {1, 240}, {1, 200}, {15, 120}, {0, 100}, {0, 100}}
+	// Bit zero is Dalinha. Remaining bits follow encounterIDs in wire order.
+	maxMask := (1 << (len(encounterIDs) + 1)) - 1
+	bounds := [][2]int{{0, maxMask}, {0, 1}, {1, 10}, {0, 1}, {0, 100}, {1, 80}, {15, 90}, {1, 240}, {1, 200}, {15, 120}, {0, 100}, {0, 100}}
 	parts := strings.Split(raw, ",")
 	if len(parts) != 8 && len(parts) != 10 && len(parts) != len(bounds) {
 		return false

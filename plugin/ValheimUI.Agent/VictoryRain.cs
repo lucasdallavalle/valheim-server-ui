@@ -50,7 +50,7 @@ namespace ValheimUI.Agent
         private bool StartFeast(float now)
         {
             if (!settings.Auto || !settings.Enabled("fish") || settings.BossChance == 0) feasts.Clear();
-            feasts.RemoveAll(f => now >= f.Until);
+            if (feasts.RemoveAll(f => now >= f.Until) > 0) RainLog("Chuva de vitória expirou sem despertar e movimento em segurança.");
             for (int i = 0; i < feasts.Count; i++)
             {
                 var feast = feasts[i];
@@ -73,9 +73,10 @@ namespace ValheimUI.Agent
                         w.Moved = now;
                     }
                     if (!AreaClear(z, 30)) { w.Moved = now; continue; }
-                    if (now - w.Moved < 5 || Active(phase) || phase == Recovery || s.Token == null) continue;
+                    if (now - w.Moved < 5 || Active(phase) || s.Token == null) continue;
                     if (!Execute("encounter", s.Token, "fish").Ok) continue;
                     rain = feast.Rain;
+                    RainLog("Chuva de vitória aceita.");
                     feasts.RemoveAt(i);
                     return true;
                 }

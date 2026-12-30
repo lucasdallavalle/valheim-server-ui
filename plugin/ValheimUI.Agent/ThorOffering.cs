@@ -155,31 +155,32 @@ namespace ValheimUI.Agent
                     }
 
                 }
+                catch (FormatException e) { AgentPlugin.Log?.LogWarning("Thor: conversão ignorada. " + e.Message); }
                 catch (Exception e) { AgentPlugin.Log?.LogWarning("Thor offering skipped: " + e.GetType().Name); }
             }
         }
 
         private static List<ItemDrop.ItemData> Read(byte[] bytes)
         {
-            if (bytes.Length < 6 || bytes.Length > 65536) throw new FormatException();
+            if (bytes.Length < 6 || bytes.Length > 65536) throw new FormatException("Tamanho de inventário inválido.");
             var pkg = new ZPackage(bytes);
             var version = (Version.Item)pkg.ReadInt();
             int count = pkg.ReadUShort();
-            if ((int)version != 110 || count > 64) throw new FormatException();
+            if ((int)version != 110 || count > 64) throw new FormatException("Versão ou contagem de itens incompatível.");
             var items = new List<ItemDrop.ItemData>();
             for (int i = 0; i < count; i++)
             {
                 var loaded = ItemDrop.ItemData.Load(pkg, version);
                 var item = loaded.itemData;
-                if (!ObjectDB.instance.TryGetItemPrefab(loaded.prefabHash, out var prefab)) throw new FormatException();
+                if (!ObjectDB.instance.TryGetItemPrefab(loaded.prefabHash, out var prefab)) throw new FormatException("Item desconhecido no servidor.");
                 item.m_dropPrefab = prefab;
                 item.m_shared = prefab.GetComponent<ItemDrop>().m_itemData.m_shared;
                 if (item.m_stack <= 0 || item.m_stack > item.m_shared.m_maxStackSize ||
                     item.m_quality < 1 || item.m_quality > item.m_shared.m_maxQuality || item.m_cheated)
-                    throw new FormatException();
+                    throw new FormatException("Pilha, qualidade ou origem inválida.");
                 items.Add(item);
             }
-            if (pkg.GetPos() != pkg.Size()) throw new FormatException();
+            if (pkg.GetPos() != pkg.Size()) throw new FormatException("Dados extras no inventário.");
             return items;
         }
 
@@ -191,7 +192,7 @@ namespace ValheimUI.Agent
             var converted = new List<ItemDrop>();
             foreach (var rule in device.m_conversions.OrderByDescending(c => c.m_priority))
                 rule.AttemptCraft(shadow, converted);
-            if (converted.Any(i => !i || i.name != "Coal")) throw new FormatException();
+            if (converted.Any(i => !i || i.name != "Coal")) throw new FormatException("Produto da conversão diferente de carvão.");
             return converted.Count + shadow.NrOfItemsIncludingStacks() / device.m_defaultCost;
         }
 

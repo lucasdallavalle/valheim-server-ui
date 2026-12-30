@@ -17,6 +17,7 @@ namespace ValheimUI.Agent
         public string Host;
         public string CharacterId;
         public string DalinhaToken;
+        public bool AfterlifeArmed;
         public bool Visible;
         public bool HasPosition;
         public Vector3 Position;
@@ -85,6 +86,7 @@ namespace ValheimUI.Agent
                 w.Prop("host", p.Host ?? "");
                 w.Prop("character_id", p.CharacterId ?? "");
                 if (p.DalinhaToken != null) w.Prop("dalinha_token", p.DalinhaToken);
+                w.Prop("afterlife_armed", p.AfterlifeArmed);
                 w.Prop("visible", p.Visible);
                 if (p.HasPosition)
                 {
