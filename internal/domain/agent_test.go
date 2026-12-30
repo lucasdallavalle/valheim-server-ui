@@ -30,6 +30,11 @@ func TestValidateAgentCommand(t *testing.T) {
 		{"event half anchor", AgentCommandRequest{Command: "event", Event: "raid", X: f64(1)}, 1},
 		{"event full anchor", AgentCommandRequest{Command: "event", Event: "raid", X: f64(1), Z: f64(2)}, 0},
 		{"eventstop no args", AgentCommandRequest{Command: "eventstop"}, 0},
+		{"Dalinha session", AgentCommandRequest{Command: "dalinha", Target: "0123456789abcdef0123456789abcdef"}, 0},
+		{"Dalinha extra field", AgentCommandRequest{Command: "dalinha", Target: "0123456789abcdef0123456789abcdef", Message: "extra"}, 1},
+		{"Dalinha uppercase id", AgentCommandRequest{Command: "dalinha", Target: "0123456789ABCDEF0123456789abcdef"}, 1},
+		{"Dalinha abort missing id", AgentCommandRequest{Command: "dalinha_abort"}, 1},
+		{"Dalinha empty GUID", AgentCommandRequest{Command: "dalinha_abort", Target: "00000000000000000000000000000000"}, 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,5 +43,62 @@ func TestValidateAgentCommand(t *testing.T) {
 				t.Fatalf("got %d field errors %+v, want %d", len(got), got, tc.wantErrs)
 			}
 		})
+	}
+}
+
+func TestFishRainParameters(t *testing.T) {
+	for _, c := range []struct {
+		value string
+		ok    bool
+	}{
+		{"fish:mistlands", true}, {"fish:mountain", true}, {"fish:deepnorth", true}, {"fish:", false}, {"fish:unknown", false}, {"party:swamp", false},
+	} {
+		req := AgentCommandRequest{Command: "encounter", Target: "0123456789abcdef0123456789abcdef", Message: c.value}
+		if (len(ValidateAgentCommand(req)) == 0) != c.ok {
+			t.Fatal(c.value)
+		}
+	}
+	if !validEncounterSettings("16383,1,10,1,100,80,90,240,200,120,100,100") || validEncounterSettings("16383,1,5,1,100,60,40,30,200,120,101,50") || !validEncounterSettings("16383,1,5,1,100,60,40,30,200,120") || validEncounterSettings("16383,1,5,1,100,60,40,30,201,120") {
+		t.Fatal("automatic limits")
+	}
+}
+
+func TestCinematicEncounters(t *testing.T) {
+	for _, id := range []string{"vaccine", "visions", "medic", "afterlife"} {
+		req := AgentCommandRequest{Command: "encounter", Target: "0123456789abcdef0123456789abcdef", Message: id}
+		if len(ValidateAgentCommand(req)) != 0 {
+			t.Error("rejected", id)
+		}
+		req.Target = ""
+		if len(ValidateAgentCommand(req)) == 0 {
+			t.Error("missing target", id)
+		}
+	}
+	if !validEncounterSettings("262143,1,10,1,100,80,90,240,200,120,100,100") ||
+		validEncounterSettings("262144,1,10,1,100,80,90,240,200,120,100,100") {
+		t.Fatal("invalid 18-bit scene bounds")
+	}
+}
+
+func TestEncounterCommands(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef"
+	for _, id := range encounterIDs {
+		if len(ValidateAgentCommand(AgentCommandRequest{Command: "encounter", Target: token, Message: id})) != 0 {
+			t.Fatal(id)
+		}
+	}
+	for _, req := range []AgentCommandRequest{
+		{Command: "encounter", Target: token, Message: "save"},
+		{Command: "encounter", Message: "fish"},
+		{Command: "encounter_config", Target: token, Message: "16383,1,5,1,100,60,40,30"},
+		{Command: "encounter_config", Message: "262144,1,5,1,100,60,40,30"},
+		{Command: "encounter_config", Message: "16383,1,5,1,100,81,40,30"},
+	} {
+		if len(ValidateAgentCommand(req)) == 0 {
+			t.Fatal(req)
+		}
+	}
+	if len(ValidateAgentCommand(AgentCommandRequest{Command: "encounter_config", Message: "16383,1,5,1,100,60,40,30"})) != 0 {
+		t.Fatal("defaults")
 	}
 }

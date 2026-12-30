@@ -2,6 +2,8 @@ import {
   IconAdjustments,
   IconArchive,
   IconCalendar,
+  IconFlame,
+  IconActivity,
   IconLayoutDashboard,
   IconMap2,
   IconPuzzle,
@@ -11,19 +13,25 @@ import {
   IconWorld,
 } from '@tabler/icons-react'
 
-export const INSTANCE_TABS = [
+const INSTANCE_TABS = [
   'overview',
   'console',
   'map',
   'survival',
   'config',
   'players',
+  'events',
+  'performance',
   'worlds',
   'backups',
   'mods',
   'schedules',
 ] as const
 export type InstanceTab = (typeof INSTANCE_TABS)[number]
+
+export function instanceTabs(isAdmin: boolean): readonly InstanceTab[] {
+  return isAdmin ? INSTANCE_TABS : INSTANCE_TABS.filter((tab) => tab !== 'events' && tab !== 'performance')
+}
 
 export function isInstanceTab(t: string): t is InstanceTab {
   return (INSTANCE_TABS as readonly string[]).includes(t)
@@ -36,6 +44,8 @@ export const INSTANCE_TAB_LABELS: Record<InstanceTab, string> = {
   survival: 'Survival',
   config: 'Config',
   players: 'Players',
+  events: 'Eventos',
+  performance: 'Performance',
   worlds: 'Worlds',
   backups: 'Backups',
   mods: 'Mods',
@@ -49,6 +59,8 @@ export const INSTANCE_TAB_ICONS: Record<InstanceTab, typeof IconLayoutDashboard>
   survival: IconSkull,
   config: IconAdjustments,
   players: IconUsers,
+  events: IconFlame,
+  performance: IconActivity,
   worlds: IconWorld,
   backups: IconArchive,
   mods: IconPuzzle,

@@ -21,6 +21,20 @@ export function useAgent(id: string) {
   })
 }
 
+// The public agent.status event omits the admin-only session tokens. Isolate
+// this GET from SSE but keep it under agentKey for command invalidation.
+export function useDalinhaAgent(id: string) {
+  return useQuery({
+    queryKey: [...agentKey(id), 'dalinha'],
+    queryFn: ({ signal }) => api.get<AgentInfo>(`/instances/${id}/agent`, undefined, signal),
+    enabled: !!id,
+    refetchInterval: 2_000,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
+}
+
 const COMMAND_LABELS: Record<NonNullable<AgentCommandRequest['command']>, string> = {
   save: 'World save requested',
   kick: 'Player kicked',
@@ -33,6 +47,14 @@ const COMMAND_LABELS: Record<NonNullable<AgentCommandRequest['command']>, string
   removekey: 'Global key removed',
   event: 'Event started',
   eventstop: 'Event stopped',
+  dalinha: 'Convocação enviada',
+  encounter: 'Evento solicitado',
+  encounter_config: 'Configurações salvas',
+  cleanup_preview: 'Prévia atualizada',
+  cleanup_run: 'Limpeza solicitada',
+  cleanup_enable: 'Rotina ativada',
+  cleanup_disable: 'Rotina desativada',
+  dalinha_abort: 'Pedido enviado ao servidor',
 }
 
 /** POST /instances/{id}/agent/commands. */
@@ -41,14 +63,15 @@ export function useAgentCommand(id: string) {
   return useMutation({
     mutationFn: (req: AgentCommandRequest) => api.post<AgentCommandResult>(`/instances/${id}/agent/commands`, req),
     onSuccess: (res, req) => {
-      if (res.ok) notifySuccess(res.message || COMMAND_LABELS[req.command])
-      else notifyError(new Error(res.message), 'The server refused the command')
+      const event = req.command.startsWith('dalinha') || req.command.startsWith('encounter')
+      if (res.ok) notifySuccess(res.message || COMMAND_LABELS[req.command], event ? 'Eventos' : undefined)
+      else notifyError(new Error(res.message), event ? 'O servidor recusou o pedido' : 'The server refused the command')
       void qc.invalidateQueries({ queryKey: agentKey(id) })
       if (req.command === 'ban' || req.command === 'unban') {
         void qc.invalidateQueries({ queryKey: ['instances', id, 'lists'] })
       }
     },
-    onError: (err) => notifyError(err, 'Command failed'),
+    onError: (err, req) => notifyError(err, req.command.startsWith('dalinha') || req.command.startsWith('encounter') ? 'Falha ao enviar o pedido' : 'Command failed'),
   })
 }
 

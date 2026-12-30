@@ -441,6 +441,21 @@ func TestExecute_Announce_NilBroadcastHook_Skips(t *testing.T) {
 
 // --- command / save --------------------------------------------------------
 
+func TestDalinhaNotSchedulable(t *testing.T) {
+	h := newTestHarness(t)
+	for _, cmd := range []string{"dalinha", "dalinha_abort"} {
+		req := domain.AgentCommandRequest{Command: cmd, Target: "0123456789abcdef0123456789abcdef"}
+		fields := validateKindPayload(domain.ScheduleInput{Kind: domain.ScheduleCommand, Command: &req})
+		if len(fields) != 1 || fields[0].Field != "command.command" {
+			t.Fatalf("%s validation: %+v", cmd, fields)
+		}
+		_, _, err := h.svc.executeCommand(context.Background(), scheduleRow{}, req)
+		if err == nil || domain.AsError(err).Code != domain.CodeForbidden || len(h.commandCalls) != 0 {
+			t.Fatalf("%s not blocked on execution: %v", cmd, err)
+		}
+	}
+}
+
 func TestExecute_Command_DispatchesCommandHookWithRequest(t *testing.T) {
 	h := newTestHarness(t)
 	cmd := &domain.AgentCommandRequest{Command: "broadcast", Message: "hi", Style: "center"}

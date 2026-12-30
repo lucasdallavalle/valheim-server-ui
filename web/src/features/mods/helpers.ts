@@ -73,3 +73,19 @@ export function matchModConfigs(mod: { owner: string; name: string }, files: { n
     })
     .map((f) => f.name)
 }
+
+export const mundoCraftConfig = 'local.mundo.craftsync.cfg'
+
+// Navigation only. Never expand the list of files offered for deletion.
+export function editorFiles(mod: { owner: string; name: string }, files: { name: string }[]): string[] {
+  const normalize = (s: string) => s.toLowerCase().replace(/[-_ ]/g, '')
+  const name = normalize(mod.name)
+  const exact = new Set(matchModConfigs(mod, files))
+  return files.filter(f => {
+    if (exact.has(f.name)) return true
+    if (mod.owner === 'jonasthim' && name === 'valheimuigameplay' && f.name === 'se.jonasthim.valheimui.gameplay.cfg') return true
+    if (name === 'mundocraftsync' && f.name.toLowerCase() === mundoCraftConfig) return true
+    if (name === 'equipmentandquickslotsplus' && f.name.toLowerCase() === 'randyknapp.mods.equipmentandquickslots.cfg') return true
+    return name.length >= 4 && f.name.split('.').slice(0, -1).some(part => normalize(part) === name)
+  }).map(f => f.name)
+}

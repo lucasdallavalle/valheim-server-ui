@@ -28,3 +28,14 @@
 .tabLabel {
   line-height: 1.2;
 }
+/* Leave room for the admin tabs without clipping the schedule label. */
+@media (max-width: 96em) {
+  .list:has(.tab:nth-child(12)) .tab {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 89em) {
+  .list:has(.tab:nth-child(12)) .tabSection[data-position="left"] {
+    display: none;
+  }
+}

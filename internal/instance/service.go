@@ -32,11 +32,13 @@ const defaultTailLines = 500
 
 // Service implements api.InstanceService on top of the instances table.
 type Service struct {
-	db  *sql.DB
-	bus domain.Publisher
-	sup supervisor.Supervisor
-	cfg config.Config
-	log *slog.Logger
+	updateMu        sync.Mutex
+	applyWorldRules WorldRulesApplier
+	db              *sql.DB
+	bus             domain.Publisher
+	sup             supervisor.Supervisor
+	cfg             config.Config
+	log             *slog.Logger
 
 	mu        sync.RWMutex
 	enrichers []domain.StatusEnricher
@@ -47,11 +49,7 @@ type Service struct {
 	// events records the per-instance lifecycle timeline (F-1.2: crash
 	// detection). Built from the same *sql.DB as the instances table.
 	events *db.InstanceEventRepo
-	// expected marks instance ids with a manager-initiated Start/Stop/Restart
-	// in flight (set by MarkExpectedTransition), so the poll loop's crash
-	// detection can tell "we did this" from "this crashed and something else
-	// (systemd's Restart= policy, an operator running the binary by hand)
-	// brought it back".
+	// expected distinguishes panel actions from external starts between ticks.
 	expected map[string]time.Time
 	// crashCache holds CrashCount24h/LastCrashAt/LastExitDetail per instance,
 	// refreshed once per poll cycle (refreshCrashCache) so composeStatus
@@ -113,15 +111,12 @@ func (s *Service) enrichersSnapshot() []domain.StatusEnricher {
 	return out
 }
 
-// expectedWindow is how long after MarkExpectedTransition the poll loop
-// treats a state/restart change it observes for that instance as expected
-// (manager-initiated) rather than a crash.
+// expectedWindow bounds the attribution of starts to panel actions.
 const expectedWindow = 3 * time.Minute
 
 // MarkExpectedTransition records that id is about to go through a
 // manager-initiated state change (Start/Stop/Restart, or the update job's
-// stop/start around a game-file update), so the poll loop's crash detection
-// does not mistake the resulting transition for a crash.
+// stop/start around a game-file update).
 func (s *Service) MarkExpectedTransition(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -235,11 +230,14 @@ func (s *Service) checkPortOverlap(ctx context.Context, selfID string, port int)
 }
 
 func (s *Service) Update(ctx context.Context, id string, name *string, cfg *domain.InstanceConfig, autostart *bool) (*domain.Instance, error) {
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
 	r, err := s.getRow(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
+	oldCfg := r.Config
 	configChanged := false
 	if name != nil {
 		if err := validateDisplayName(*name); err != nil {
@@ -271,7 +269,27 @@ func (s *Service) Update(ctx context.Context, id string, name *string, cfg *doma
 		if err != nil {
 			return nil, domain.Wrap(domain.CodeInternal, "check instance status", err)
 		}
-		if st.State == supervisor.StateRunning || st.State == supervisor.StateStarting {
+		changes := worldRuleChanges(oldCfg, r.Config)
+		running := st.State == supervisor.StateRunning
+		paths := s.Paths(id)
+		applied := false
+		if running && len(changes) > 0 && oldCfg.World == r.Config.World && oldCfg.BepInExEnabled && s.applyWorldRules != nil {
+			applied, err = s.applyWorldRules(ctx, paths, oldCfg.Port, changes)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if applied {
+			if err := recordLiveRules(paths, r.Config); err != nil {
+				return nil, domain.Wrap(domain.CodeInternal, "record live rules", err)
+			}
+			oldCfg.Preset, oldCfg.Modifiers, oldCfg.SetKeys = r.Config.Preset, r.Config.Modifiers, r.Config.SetKeys
+		} else if len(changes) > 0 || oldCfg.World != r.Config.World {
+			if err := clearLiveRules(paths); err != nil {
+				return nil, domain.Wrap(domain.CodeInternal, "clear previously applied world rules", err)
+			}
+		}
+		if (running || st.State == supervisor.StateStarting) && !reflect.DeepEqual(oldCfg, r.Config) {
 			r.PendingRestart = true
 		}
 	}
@@ -626,9 +644,10 @@ func (s *Service) SetInstalledBuildID(ctx context.Context, id, buildID string) e
 // composed coarse state (for the existing instance.status-on-change publish)
 // and the supervisor's restart counter/start timestamp (for crash detection).
 type pollState struct {
-	state    domain.InstanceState
-	restarts int
-	since    time.Time
+	state                  domain.InstanceState
+	restarts               int
+	since                  time.Time
+	failure, awaitingCount bool
 }
 
 // crashSummary is CrashCount24h/LastCrashAt/LastExitDetail cached once per
@@ -643,9 +662,8 @@ type crashSummary struct {
 // publishes instance.status whenever the coarse state changes, so clients
 // relying only on SSE (no direct GET) still see systemd-driven transitions
 // (crashes, external restarts) and direct-supervisor process exits. It also
-// detects crashes (a restart count increase, or a new process start with no
-// matching MarkExpectedTransition), recording an instance_events row and
-// publishing instance.crashed for each.
+// records explicit failures and automatic retries. A new start timestamp
+// alone is also consistent with a successful operator restart.
 func (s *Service) Poll(ctx context.Context) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
@@ -677,20 +695,28 @@ func (s *Service) pollOnce(ctx context.Context, last map[string]pollState) {
 		}
 
 		prev, hadPrev := last[r.ID]
-		crashed := false
-		if hadPrev {
-			restartsIncreased := supSt.Restarts > prev.restarts
-			supState := domain.InstanceState(supSt.State)
-			runningish := supState == domain.StateRunning || supState == domain.StateStarting
-			// Only "moved forward" if there was already a since to move
-			// forward from: the first-ever observed start (prev.since zero)
-			// is a start, not a crash.
-			sinceMovedForward := !prev.since.IsZero() && !supSt.Since.IsZero() &&
-				!supSt.Since.Equal(prev.since) && runningish
-			crashed = restartsIncreased || (sinceMovedForward && !s.recentlyExpected(r.ID))
+		auto := supSt.Detail == "auto-restart"
+		failure := auto || supSt.State == supervisor.StateFailed
+		increased := hadPrev && supSt.Restarts > prev.restarts
+		newProcess := hadPrev && !prev.since.IsZero() && supSt.Since.After(prev.since)
+		newFailure := hadPrev && failure && (!prev.failure || newProcess)
+		// systemd can report auto-restart before incrementing NRestarts.
+		// Consume that increment once when the same retry starts.
+		crashed := newFailure || (increased && (!prev.awaitingCount || supSt.Restarts-prev.restarts > 1))
+		next := pollState{
+			state: domain.InstanceState(supSt.State), restarts: supSt.Restarts, since: supSt.Since,
+			failure: failure, awaitingCount: auto && !increased && (!hadPrev || newFailure || prev.awaitingCount),
 		}
+		externalStart := newProcess && !crashed && !prev.failure && supSt.State == supervisor.StateRunning && !s.recentlyExpected(r.ID)
 		if crashed {
-			s.recordCrash(ctx, r.ID, supSt.ExitDetail)
+			detail := supSt.ExitDetail
+			if detail == "" {
+				detail = supSt.Detail
+			}
+			if detail == "" {
+				detail = "automatic restart"
+			}
+			s.recordCrash(ctx, r.ID, detail)
 		}
 		// Refresh every tick (not just on a crash) so the 24h window ages out
 		// old crashes even when nothing new happens.
@@ -699,21 +725,22 @@ func (s *Service) pollOnce(ctx context.Context, last map[string]pollState) {
 		st, err := s.composeStatus(ctx, r)
 		if err != nil {
 			s.log.Warn("poll: compose status", "instance", r.ID, "err", err)
-			last[r.ID] = pollState{state: domain.InstanceState(supSt.State), restarts: supSt.Restarts, since: supSt.Since}
+			last[r.ID] = next
 			continue
 		}
 
 		stateChanged := !hadPrev || prev.state != st.State
-		if stateChanged && hadPrev {
+		if hadPrev && (stateChanged || externalStart) {
 			s.recordLifecycleTransition(ctx, r.ID, st.State)
 		}
-		if stateChanged || crashed {
+		if stateChanged || crashed || externalStart {
 			if s.bus != nil {
 				s.bus.Publish(domain.Event{Name: domain.EventInstanceStatus, InstanceID: r.ID, Data: st})
 			}
 		}
 
-		last[r.ID] = pollState{state: st.State, restarts: supSt.Restarts, since: supSt.Since}
+		next.state = st.State
+		last[r.ID] = next
 	}
 	for id := range last {
 		if !seen[id] {

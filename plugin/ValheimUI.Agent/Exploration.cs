@@ -335,19 +335,24 @@ namespace ValheimUI.Agent
         /// 0 where explored. Encoded on a worker thread per version; the
         /// previous version is served meanwhile.
         /// </summary>
+        private DateTime _lastView = DateTime.MinValue;
+        public void Viewed()
+        {
+            lock (_lock) _lastView = DateTime.UtcNow;
+            MaybeEncode();
+        }
+
         public byte[] MaskPng()
         {
-            MaybeEncode();
+            Viewed();
             lock (_lock) return _png;
         }
 
         /// <summary>
         /// Starts a mask encode on a worker thread when exploration moved
         /// since the last one, at most every 3 s (exploration changes every
-        /// frame while someone walks; an encode costs a few hundred ms). It
-        /// is driven from the main-thread tick and from the info endpoint
-        /// too, not only from mask requests, so the mask version keeps
-        /// advancing while nobody has fetched the mask yet. Any thread.
+        /// frame while someone walks; an encode costs a few hundred ms). Only active map views request encoding. Background status still reports exploration.
+        /// Player exploration and persistence continue independently. Any thread.
         /// </summary>
         public void MaybeEncode()
         {
@@ -401,7 +406,9 @@ namespace ValheimUI.Agent
 
         public string InfoJson()
         {
-            MaybeEncode();
+            bool active;
+            lock (_lock) active = (DateTime.UtcNow - _lastView).TotalSeconds < 30;
+            if (active) MaybeEncode();
             var w = new JsonWriter();
             w.BeginObject();
             lock (_lock)

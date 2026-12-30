@@ -772,6 +772,47 @@ func TestPollOnce_RestartsIncreaseWithNoExpectedTransitionIsACrash(t *testing.T)
 	}
 }
 
+func TestPollOnce_ExternalRestartAndFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		states []supervisor.Status
+		want   int
+	}{
+		{"manual between polls", []supervisor.Status{{State: supervisor.StateRunning}}, 0},
+		{"external graceful restart", []supervisor.Status{{State: supervisor.StateStopping}, {State: supervisor.StateRunning}}, 0},
+		{"failed without retry", []supervisor.Status{{State: supervisor.StateFailed, Detail: "oom-kill"}, {State: supervisor.StateFailed, Detail: "oom-kill"}}, 1},
+		{"automatic restart", []supervisor.Status{{State: supervisor.StateStarting, Detail: "auto-restart", ExitDetail: "signal 11"}, {State: supervisor.StateRunning, Restarts: 1}}, 1},
+		{"counter then new process", []supervisor.Status{{State: supervisor.StateStarting, Detail: "auto-restart", Restarts: 1}, {State: supervisor.StateRunning, Restarts: 1}}, 1},
+		{"successive failures", []supervisor.Status{{State: supervisor.StateRunning, Restarts: 1}, {State: supervisor.StateRunning, Restarts: 2}}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, sup, bus := newTestService(t)
+			ctx := context.Background()
+			if _, err := svc.Create(ctx, "main", "Main", validConfig(2456), false); err != nil {
+				t.Fatal(err)
+			}
+			last := map[string]pollState{}
+			now := time.Now()
+			sup.setStatus("main", supervisor.Status{State: supervisor.StateRunning, Since: now})
+			svc.pollOnce(ctx, last)
+			for i, st := range tc.states {
+				st.Since = now
+				if st.State == supervisor.StateRunning {
+					st.Since = now.Add(time.Duration(i+1) * time.Minute)
+				}
+				sup.setStatus("main", st)
+				svc.pollOnce(ctx, last)
+			}
+			if got := crashEventCount(bus.all()); got != tc.want {
+				t.Fatalf("crashes=%d, want %d", got, tc.want)
+			}
+			if got := svc.crashSummaryFor("main").count24h; got != tc.want {
+				t.Fatalf("cache=%d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPollOnce_ManagerInitiatedRestartIsNotACrash(t *testing.T) {
 	svc, _, bus := newTestService(t)
 	ctx := context.Background()

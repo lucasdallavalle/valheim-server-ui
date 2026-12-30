@@ -16,7 +16,7 @@ namespace ValheimUI.Agent
     internal sealed class HttpApi
     {
         private const int MaxBodyBytes = 4096;
-        private const int CommandTimeoutMs = 5000;
+        internal const int CommandTimeoutMs = 5000;
 
         private readonly ManualLogSource _log;
         private readonly Func<string> _status;

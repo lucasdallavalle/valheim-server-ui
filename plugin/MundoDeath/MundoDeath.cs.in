@@ -1,0 +1,32 @@
+using BepInEx;
+using BepInEx.Bootstrap;
+using BepInEx.Configuration;
+using UnityEngine;
+
+[BepInPlugin("local.mundoferadimais.death","Mundo Death","1.0.0")]
+public sealed class MundoDeath:BaseUnityPlugin
+{
+    int ticks;
+    void Awake() => InvokeRepeating(nameof(Apply),2f,2f);
+    void Apply()
+    {
+        var n=ZNet.instance;
+        var z=ZoneSystem.instance;
+        if(!n || !z || !Game.instance || ZNet.World==null || !n.IsDedicated() || !n.IsServer() ||
+           n.GetWorldUID()!=@UID@L || n.GetWorldName()!="@NAME@" ||
+           ZRoutedRpc.instance==null || !z.GetLocationIcon("StartTemple",out _) || ++ticks<4) return;
+        if(ticks>9){
+            Logger.LogError("Could not confirm skillreductionrate zero");
+            CancelInvoke(nameof(Apply));return;
+        }
+        if(!z.GetGlobalKeyExact("skillreductionrate 0")){
+            z.SetGlobalKey(GlobalKeys.SkillReductionRate,0f);
+            return;
+        }
+        if(Game.m_skillReductionRate!=0f)return;
+        bool protect=Chainloader.PluginInfos.TryGetValue("randyknapp.mods.equipmentandquickslots",out var mod)
+            && mod.Instance && mod.Instance.Config.TryGetEntry<bool>("Gravestone","Dont drop equipment on death",out var entry) && entry.Value;
+        Logger.LogInfo("skillreductionrate=0 effective="+Game.m_skillReductionRate+" keepEquip="+z.GetGlobalKey(GlobalKeys.DeathKeepEquip)+" reset="+z.GetGlobalKey(GlobalKeys.DeathSkillsReset)+" equipmentSlots="+protect);
+        CancelInvoke(nameof(Apply));
+    }
+}

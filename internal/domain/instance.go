@@ -45,7 +45,7 @@ type Modifiers struct {
 	Portals      string `json:"portals,omitempty"`
 }
 
-func (m Modifiers) get(key string) string {
+func (m Modifiers) Value(key string) string {
 	switch key {
 	case "combat":
 		return m.Combat
@@ -172,7 +172,7 @@ func (c InstanceConfig) Validate() error {
 		add("preset", "unknown preset")
 	}
 	for _, key := range ModifierOrder {
-		v := c.Modifiers.get(key)
+		v := c.Modifiers.Value(key)
 		if v != "" && !contains(ModifierValues[key], v) {
 			add("modifiers."+key, "invalid value "+strconv.Quote(v))
 		}
@@ -249,7 +249,7 @@ func (c InstanceConfig) BuildArgs(savedir string) []string {
 		args = append(args, "-preset", c.Preset)
 	}
 	for _, key := range ModifierOrder {
-		if v := c.Modifiers.get(key); v != "" {
+		if v := c.Modifiers.Value(key); v != "" {
 			args = append(args, "-modifier", key, v)
 		}
 	}

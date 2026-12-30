@@ -23,6 +23,7 @@ namespace ValheimUI.Agent
         public string Name;
         public Dictionary<string, string> Args;
         public string Body;
+        public readonly int QueuedAt = Environment.TickCount;
         public readonly ManualResetEventSlim Done = new ManualResetEventSlim(false);
         public CommandResult Result;
     }
@@ -34,7 +35,7 @@ namespace ValheimUI.Agent
     /// </summary>
     internal static class Commands
     {
-        public static readonly string[] Names = { "save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop" };
+        public static readonly string[] Names = { "save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop", "worldrules", "dalinha", "dalinha_abort", "encounter", "encounter_config", "cleanup_preview", "cleanup_run", "cleanup_enable", "cleanup_disable" };
         private const int MaxTextLength = 200;
 
         public static CommandResult Execute(PendingCommand c)
@@ -47,6 +48,29 @@ namespace ValheimUI.Agent
             string target;
             switch (c.Name)
             {
+                case "worldrules":
+                    return WorldRules.Apply(znet, c.Args);
+                case "cleanup_preview":
+                case "cleanup_enable":
+                case "cleanup_disable":
+                case "cleanup_run":
+                    if (unchecked((uint)(Environment.TickCount - c.QueuedAt)) >= HttpApi.CommandTimeoutMs)
+                        return new CommandResult { Message = "Solicitação expirada." };
+                    TryTarget(c, out target);
+                    return AgentPlugin.Instance.Cleanup.Execute(c.Name, target);
+                case "encounter_config":
+                    if (unchecked((uint)(Environment.TickCount - c.QueuedAt)) >= HttpApi.CommandTimeoutMs)
+                        return new CommandResult { Message = "Configuração expirada." };
+                    return AgentPlugin.Instance.Dalinha.Configure(c.Body);
+                case "encounter":
+                case "dalinha":
+                case "dalinha_abort":
+                    // A stalled Unity thread can resume after the HTTP caller timed out.
+                    if (c.Name != "dalinha_abort" && unchecked((uint)(Environment.TickCount - c.QueuedAt)) >= HttpApi.CommandTimeoutMs)
+                        return new CommandResult { Message = "Convocação expirada." };
+                    if (!TryTarget(c, out target)) return new CommandResult { Message = "Identificador ausente." };
+                    return AgentPlugin.Instance.Dalinha.Execute(c.Name, target, c.Body);
+
                 case "save":
                     znet.Save(false);
                     return new CommandResult { Ok = true, Message = "world save requested" };

@@ -3,6 +3,9 @@ package domain
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -54,8 +57,11 @@ const JobAgentInstall JobType = "agent_install"
 // ModSourceBundled marks a mod shipped with the manager itself (the agent).
 const ModSourceBundled ModSource = "bundled"
 
-// AgentCommands are the verbs the plugin accepts.
-var AgentCommands = []string{"save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop"}
+// OperatorAgentCommands are the only commands also allowed in schedules.
+var OperatorAgentCommands = []string{"save", "kick", "ban", "unban", "broadcast", "time", "say", "setkey", "removekey", "event", "eventstop"}
+
+// AgentCommands also includes administrator actions tied to a live game session.
+var AgentCommands = slices.Concat(OperatorAgentCommands, []string{"dalinha", "dalinha_abort", "encounter", "encounter_config", "cleanup_preview", "cleanup_run", "cleanup_enable", "cleanup_disable"})
 
 type Vec3 struct {
 	X float64 `json:"x"`
@@ -67,12 +73,14 @@ type Vec3 struct {
 // omitted for players who hide their map position unless the caller may see
 // everything (operator and above).
 type AgentPlayer struct {
-	UID         int64  `json:"uid"`
-	Name        string `json:"name"`
-	Host        string `json:"host"`
-	CharacterID string `json:"character_id,omitempty"`
-	Visible     bool   `json:"visible"`
-	Position    *Vec3  `json:"position,omitempty"`
+	UID            int64  `json:"uid"`
+	Name           string `json:"name"`
+	Host           string `json:"host"`
+	CharacterID    string `json:"character_id,omitempty"`
+	DalinhaToken   string `json:"dalinha_token,omitempty"`
+	AfterlifeArmed bool   `json:"afterlife_armed,omitempty"`
+	Visible        bool   `json:"visible"`
+	Position       *Vec3  `json:"position,omitempty"`
 }
 
 type AgentWorld struct {
@@ -96,15 +104,37 @@ type AgentWorldEvent struct {
 	Position         Vec3    `json:"position"`
 }
 
+type DalinhaParticipant struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Online  bool   `json:"online"`
+	Updated int64  `json:"updated"`
+}
+
+// DalinhaStatus is included only in administrators' direct status responses.
+type DalinhaStatus struct {
+	SceneVersion int                  `json:"scene_version,omitempty"`
+	Participants []DalinhaParticipant `json:"participants"`
+	Event        string               `json:"event,omitempty"`
+	Settings     string               `json:"settings,omitempty"`
+	Phase        string               `json:"phase"`
+	RunID        string               `json:"run_id,omitempty"`
+	TargetName   string               `json:"target_name,omitempty"`
+	Detail       string               `json:"detail,omitempty"`
+}
+
 // AgentStatus is GET /v1/status as reported by the plugin.
 type AgentStatus struct {
-	AgentVersion  string     `json:"agent_version"`
-	GameVersion   string     `json:"game_version,omitempty"`
-	UptimeSeconds float64    `json:"uptime_seconds"`
-	Ready         bool       `json:"ready"`
-	CapturedAt    time.Time  `json:"captured_at"`
-	World         AgentWorld `json:"world"`
-	GlobalKeys    []string   `json:"global_keys"`
+	Performance   *GamePerf      `json:"performance,omitempty"`
+	AgentVersion  string         `json:"agent_version"`
+	GameVersion   string         `json:"game_version,omitempty"`
+	UptimeSeconds float64        `json:"uptime_seconds"`
+	Ready         bool           `json:"ready"`
+	CapturedAt    time.Time      `json:"captured_at"`
+	World         AgentWorld     `json:"world"`
+	Dalinha       *DalinhaStatus `json:"dalinha,omitempty"`
+	GlobalKeys    []string       `json:"global_keys"`
 	// Modifiers are the world's difficulty modifiers (e.g. preset, playerdamage),
 	// kept separate from GlobalKeys which now carries plain progression keys only.
 	Modifiers map[string]string `json:"modifiers,omitempty"`
@@ -145,7 +175,7 @@ type AgentEvent struct {
 
 type AgentCommandRequest struct {
 	Command string `json:"command"`
-	Target  string `json:"target,omitempty"`  // kick/ban/unban: player name or platform id
+	Target  string `json:"target,omitempty"`  // player name/platform id, or Dalinha session token/run id
 	Message string `json:"message,omitempty"` // broadcast/say: the text
 	Style   string `json:"style,omitempty"`   // broadcast: center|topleft
 	// time (exactly one of):
@@ -173,13 +203,36 @@ const maxAgentMessageLen = 200
 // agentKeyPattern mirrors the plugin's global-key rule (Commands.cs).
 var agentKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 
-// ValidateAgentCommand checks the 1.11 verbs' arguments before they reach the
+var dalinhaIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// ValidateAgentCommand checks the verbs' arguments before they reach the
 // agent, so a bad request is a 422 with field detail rather than an OK=false
 // round-trip. The command membership (req.Command against AgentCommands) is
 // checked by the caller.
 func ValidateAgentCommand(req AgentCommandRequest) []FieldError {
 	var fields []FieldError
 	switch req.Command {
+	case "cleanup_preview", "cleanup_disable":
+		if req != (AgentCommandRequest{Command: req.Command}) {
+			fields = append(fields, FieldError{Field: "command", Message: "unexpected cleanup arguments"})
+		}
+	case "encounter_config":
+		if !validEncounterSettings(req.Message) || req != (AgentCommandRequest{Command: req.Command, Message: req.Message}) {
+			fields = append(fields, FieldError{Field: "message", Message: "invalid encounter settings"})
+		}
+	case "encounter":
+		if !slices.Contains(encounterIDs, req.Message) && !slices.Contains(fishBiomes, req.Message) {
+			fields = append(fields, FieldError{Field: "message", Message: "unknown encounter"})
+		}
+		req.Message = ""
+		fallthrough
+	case "dalinha", "dalinha_abort", "cleanup_run", "cleanup_enable":
+		if !dalinhaIDPattern.MatchString(req.Target) || req.Target == "00000000000000000000000000000000" {
+			fields = append(fields, FieldError{Field: "target", Message: "expected a nonzero session token or run id of 32 lowercase hex digits"})
+		}
+		if req != (AgentCommandRequest{Command: req.Command, Target: req.Target}) {
+			fields = append(fields, FieldError{Field: "command", Message: "only command and target are allowed here"})
+		}
 	case "kick", "ban", "unban":
 		if req.Target == "" || len(req.Target) > 64 {
 			fields = append(fields, FieldError{Field: "target", Message: "player name or platform id, 1-64 characters"})
@@ -416,4 +469,28 @@ type InstanceMap struct {
 type MapRenderRequest struct {
 	Size  int  `json:"size,omitempty"`
 	Force bool `json:"force,omitempty"`
+}
+
+var fishBiomes = []string{"fish:meadows", "fish:forest", "fish:swamp", "fish:mountain", "fish:plains", "fish:mistlands", "fish:ashlands", "fish:ocean", "fish:deepnorth"}
+
+var encounterIDs = []string{"revenge", "fenrir", "trial", "party", "watcher", "stranger", "rabbits", "deer", "seal", "chicks", "bear", "inspection", "fish", "vaccine", "visions", "medic", "afterlife"}
+
+func validEncounterSettings(raw string) bool {
+	if len(raw) > 48 {
+		return false
+	}
+	// Bit zero is Dalinha. Remaining bits follow encounterIDs in wire order.
+	maxMask := (1 << (len(encounterIDs) + 1)) - 1
+	bounds := [][2]int{{0, maxMask}, {0, 1}, {1, 10}, {0, 1}, {0, 100}, {1, 80}, {15, 90}, {1, 240}, {1, 200}, {15, 120}, {0, 100}, {0, 100}}
+	parts := strings.Split(raw, ",")
+	if len(parts) != 8 && len(parts) != 10 && len(parts) != len(bounds) {
+		return false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || strconv.Itoa(n) != p || n < bounds[i][0] || n > bounds[i][1] {
+			return false
+		}
+	}
+	return true
 }

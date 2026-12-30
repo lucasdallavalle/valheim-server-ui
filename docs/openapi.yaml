@@ -830,7 +830,11 @@ paths:
                   worlds: { type: array, items: { $ref: '#/components/schemas/World' } }
     post:
       tags: [worlds]
-      summary: Upload a world (.db + .fwl files, or one zip containing them)
+      summary: Upload a Valheim world from ZIP or matching legacy files
+      description: >
+        Upload one ZIP containing a complete Valheim 1.0 world folder with its
+        _main and chunk files, or a matching legacy .db and .fwl pair. A ZIP
+        containing a legacy pair is also supported.
       x-role: operator
       requestBody:
         required: true
@@ -844,6 +848,36 @@ paths:
       responses:
         '202': { $ref: '#/components/responses/JobResponse' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /instances/{instanceId}/worlds/preview:
+    post:
+      tags: [worlds]
+      operationId: previewWorldImport
+      summary: Check a proposed world import without changing the save
+      description: >
+        Checks the same world layout and required filenames as import. The
+        preview does not extract archive contents or queue a job. Import
+        requires a separate upload. It reads archive data and rechecks the destination.
+      x-role: operator
+      parameters: [{ $ref: '#/components/parameters/instanceId' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files: { type: array, items: { type: string, format: binary } }
+      responses:
+        '200':
+          description: World name, layout and current destination status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorldImportPreview' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /instances/{instanceId}/worlds/{worldName}:
     parameters:
@@ -1177,6 +1211,19 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ModsOverview' }
+  /instances/{instanceId}/agent/performance:
+    parameters: [{ $ref: '#/components/parameters/instanceId' }]
+    get:
+      tags: [agent]
+      summary: Recent host and game performance samples
+      x-role: admin
+      responses:
+        '200':
+          description: Oldest first, details for the most recent sample only.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Performance' }
+
   /instances/{instanceId}/agent:
     parameters: [{ $ref: '#/components/parameters/instanceId' }]
     get:
@@ -1196,7 +1243,8 @@ paths:
     parameters: [{ $ref: '#/components/parameters/instanceId' }]
     post:
       tags: [agent]
-      summary: Run an admin command through the agent (save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop)
+      summary: Run a command through the agent
+      description: Only administrators may send cleanup commands or dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For manual fish rain use fish for all species or fish followed by a colon and one of meadows, forest, swamp, mountain, plains, mistlands, ashlands, ocean or deepnorth. Cleanup run and enable need the latest preview token as target. Preview and disable take no arguments. For encounter_config send only the settings CSV in message. Agents with scene_version 24 support vaccine, visions, medic and afterlife. Version 24 requires EnfermeirosDoSus 1.3.0 for those scenes and the cinematic ritual. Version 25 requires EnfermeirosDoSus 1.4.0 for named dialogue and sound effects in all 18 events. Sending afterlife toggles the next-death scene for the target session. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
       x-role: operator
       requestBody:
         required: true
@@ -1208,7 +1256,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AgentCommandResult' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { description: 'Agent not installed or instance not running', $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /instances/{instanceId}/agent/catalog:
     parameters: [{ $ref: '#/components/parameters/instanceId' }]
     get:
@@ -1546,6 +1596,66 @@ paths:
           content:
             application/zip: { schema: { type: string, format: binary } }
         '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /instances/{instanceId}/mods/compare:
+    post:
+      tags: [mods]
+      operationId: compareModProfile
+      summary: Compare an exported client profile with the installed Thunderstore mods
+      description: >
+        Accepts either one .r2z or .zip profile archive up to 8 MiB or a
+        Thunderstore profile share code. Reads export.r2x up to 1 MiB.
+        Configuration files and unsupported providers are ignored. This
+        operation makes no changes to the instance.
+      x-role: operator
+      parameters: [{ $ref: '#/components/parameters/instanceId' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              oneOf:
+                - required: [file]
+                - required: [code]
+              properties:
+                file: { type: string, format: binary }
+                code: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Read-only comparison of versions and enabled states
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModProfileComparison' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /instances/{instanceId}/mods/profile-install:
+    post:
+      tags: [mods]
+      operationId: installModProfileSelection
+      summary: Install the selected missing Thunderstore mods at their exact versions
+      description: >
+        Queues a single job for operator-selected mods from a profile. Existing
+        mod selections are skipped. The normal dependency resolver applies.
+        Profile configuration files are not applied.
+      x-role: operator
+      parameters: [{ $ref: '#/components/parameters/instanceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModProfileInstallRequest' }
+      responses:
+        '202': { $ref: '#/components/responses/JobResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
   # ------------------------------------------------------------------ thunderstore
@@ -2342,6 +2452,15 @@ components:
         has_db: { type: boolean }
         has_fwl: { type: boolean }
 
+    WorldImportPreview:
+      type: object
+      required: [name, layout, file_count, exists, requires_stop]
+      properties:
+        name: { type: string }
+        layout: { type: string, enum: [directory, legacy] }
+        file_count: { type: integer }
+        exists: { type: boolean }
+        requires_stop: { type: boolean, description: True when this is the active world and the instance must stop before importing }
     GameBackup:
       type: object
       description: One of Valheim's own rolling world copies in save/worlds_local.
@@ -2439,6 +2558,47 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+
+    ModProfileInstallRequest:
+      type: object
+      required: [packages]
+      properties:
+        packages:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items:
+            type: object
+            required: [owner, name, version]
+            properties:
+              owner: { type: string }
+              name: { type: string }
+              version: { type: string }
+    ModProfileComparison:
+      type: object
+      required: [profile_name, matched, differences, skipped_server_mods, skipped_profile_mods]
+      properties:
+        profile_name: { type: string }
+        matched: { type: integer }
+        differences: { type: array, items: { $ref: '#/components/schemas/ModProfileDifference' } }
+        skipped_server_mods: { type: array, items: { type: string } }
+        skipped_profile_mods: { type: array, items: { type: string } }
+    ModProfileDifference:
+      type: object
+      required: [name, reasons]
+      properties:
+        name: { type: string }
+        reasons:
+          type: array
+          items: { type: string, enum: [missing_on_server, only_on_server, version, enabled] }
+        profile: { $ref: '#/components/schemas/ModProfileEntry' }
+        server: { $ref: '#/components/schemas/ModProfileEntry' }
+    ModProfileEntry:
+      type: object
+      required: [version, enabled]
+      properties:
+        version: { type: string }
+        enabled: { type: boolean }
 
     Mod:
       type: object
@@ -2593,6 +2753,8 @@ components:
         name: { type: string }
         host: { type: string, description: Platform id (Steam id or PlayFab id) }
         character_id: { type: string }
+        afterlife_armed: { type: boolean, description: Next death scene armed for this session. Only returned to administrators by GET /agent. }
+        dalinha_token: { type: string, pattern: '^[0-9a-f]{32}$', description: Opaque token issued by the server for this live character session. Only returned to administrators by GET /agent. }
         visible: { type: boolean, description: The player shares their position on the map }
         position: { $ref: '#/components/schemas/Vec3' }
 
@@ -2620,6 +2782,32 @@ components:
         remaining_seconds: { type: number }
         position: { $ref: '#/components/schemas/Vec3' }
 
+    DalinhaParticipant:
+      type: object
+      required: [id, name, status, online, updated]
+      properties:
+        id: { type: string, description: Opaque character reference scoped to the world }
+        name: { type: string }
+        status: { type: string, enum: [unresolved, cursed, forgiven, avenged] }
+        online: { type: boolean }
+        updated: { type: integer, format: int64, description: Unix seconds of last recorded status }
+    DalinhaStatus:
+      type: object
+      description: Current or most recent run. Recovery blocks another trip for the affected character. Only returned to administrators by GET /agent.
+      required: [phase]
+      properties:
+        scene_version: { type: integer, description: Cinematic protocol version. Absent on legacy agents. }
+        phase: { type: string, enum: [idle, preparing, travelling, ritual, returning, completed, aborted, failed, recovery] }
+        participants:
+          type: array
+          nullable: true
+          items: { $ref: '#/components/schemas/DalinhaParticipant' }
+        event: { type: string, description: Current or most recent encounter ID }
+        settings: { type: string, description: 'CSV of enabled mask, automatic flag, coal multiplier, gear flag, offering chance multiplier, manual count, manual duration seconds, offering cooldown minutes, optional offering count and duration limits, then optional boss and successful forge chances in percent' }
+        run_id: { type: string, pattern: '^[0-9a-f]{32}$' }
+        target_name: { type: string }
+        detail: { type: string }
+
     AgentStatus:
       type: object
       required: [agent_version, uptime_seconds, ready, captured_at, world, global_keys, players, pings]
@@ -2630,6 +2818,7 @@ components:
         ready: { type: boolean, description: The world is loaded and the server accepts players }
         captured_at: { type: string, format: date-time }
         world: { $ref: '#/components/schemas/AgentWorld' }
+        dalinha: { $ref: '#/components/schemas/DalinhaStatus' }
         global_keys: { type: array, items: { type: string }, description: Progression keys (boss defeats etc.); world modifiers are split out into modifiers (1.11+) }
         modifiers: { type: object, additionalProperties: { type: string }, description: World difficulty modifiers (preset, combat, ...) as name to value (1.11+) }
         players: { type: array, items: { $ref: '#/components/schemas/AgentPlayer' } }
@@ -2644,6 +2833,64 @@ components:
         position: { $ref: '#/components/schemas/Vec3' }
         at: { type: string, format: date-time }
 
+    Performance:
+      type: object
+      required: [connected, samples, saves]
+      properties:
+        connected: { type: boolean }
+        samples: { type: array, items: { $ref: '#/components/schemas/PerfSample' } }
+        backup: { $ref: '#/components/schemas/BackupPerf' }
+        saves: { type: array, items: { $ref: '#/components/schemas/SavePerf' } }
+    PerfSample:
+      type: object
+      required: [at, online]
+      properties:
+        at: { type: string, format: date-time }
+        online: { type: integer }
+        game: { $ref: '#/components/schemas/GamePerf' }
+        cpu_pct: { type: number }
+        steal_pct: { type: number }
+        cores: { type: array, items: { type: number } }
+        ram_total_mb: { type: integer }
+        ram_used_mb: { type: integer }
+    GamePerf:
+      type: object
+      required: [sampled_at, window_s, frame_ms, peak_ms, hitches, agent_ms, events_ms, map_ms, objects, mods, players]
+      properties:
+        sampled_at: { type: string, format: date-time }
+        window_s: { type: number }
+        frame_ms: { type: number }
+        peak_ms: { type: number }
+        hitches: { type: integer }
+        agent_ms: { type: number }
+        events_ms: { type: number }
+        map_ms: { type: number }
+        objects: { type: integer }
+        mods: { type: array, items: { type: string } }
+        players: { type: array, items: { $ref: '#/components/schemas/PerfPlayer' } }
+    PerfPlayer:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        latency_ms: { type: integer }
+        nearby: { type: integer }
+        send_bps: { type: number }
+        recv_bps: { type: number }
+    SavePerf:
+      type: object
+      required: [at, duration_ms]
+      properties:
+        at: { type: string, format: date-time }
+        duration_ms: { type: integer }
+        prepare_ms: { type: integer }
+    BackupPerf:
+      type: object
+      required: [finished_at, duration_ms, result]
+      properties:
+        finished_at: { type: string, format: date-time }
+        duration_ms: { type: integer }
+        result: { type: string }
     AgentInfo:
       type: object
       required: [installed, update_available, enabled, connected]
@@ -2663,8 +2910,8 @@ components:
       type: object
       required: [command]
       properties:
-        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop] }
-        target: { type: string, description: Player name or platform id (kick, ban, unban) }
+        command: { type: string, enum: [save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop, dalinha, dalinha_abort, encounter, encounter_config, cleanup_preview, cleanup_run, cleanup_enable, cleanup_disable] }
+        target: { type: string, description: 'Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits.' }
         message: { type: string, maxLength: 200, description: Text shown to every player (broadcast, say) }
         style: { type: string, enum: [center, topleft], description: Where the broadcast appears on screen }
         skip: { type: string, enum: [morning], description: 'time: skip to the next morning (the game''s own sleep skip)' }
@@ -2779,6 +3026,36 @@ components:
         size: { type: integer, minimum: 256, maximum: 4096 }
         force: { type: boolean, description: Re-render even when a cached image exists }
 
+    CleanupReport:
+      type: object
+      required: [world, enabled, observed, eligible, items, history]
+      properties:
+        world: { type: string }
+        enabled: { type: boolean }
+        token: { type: string }
+        expires_at: { type: string, format: date-time }
+        observed: { type: integer }
+        eligible: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, stacks, units]
+            properties:
+              name: { type: string }
+              stacks: { type: integer }
+              units: { type: integer }
+        history:
+          type: array
+          items:
+            type: object
+            required: [at, source, removed, units, skipped]
+            properties:
+              at: { type: string, format: date-time }
+              source: { type: string }
+              removed: { type: integer }
+              units: { type: integer }
+              skipped: { type: integer }
     AgentCommandResult:
       type: object
       required: [ok, message]

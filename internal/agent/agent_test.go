@@ -102,6 +102,11 @@ func fakeAgent(t *testing.T, token string, status string) *httptest.Server {
 		name := strings.TrimPrefix(r.URL.Path, "/v1/commands/")
 		body, _ := io.ReadAll(r.Body)
 		switch name {
+		case "dalinha", "dalinha_abort":
+			if r.Method != http.MethodPost || r.URL.RawQuery != "target=0123456789abcdef0123456789abcdef" || len(body) != 0 {
+				t.Errorf("unexpected request: %s %s %q", r.Method, r.URL, body)
+			}
+			_, _ = w.Write([]byte(`{"ok":true,"message":"accepted"}`))
 		case "kick":
 			if r.URL.Query().Get("target") == "" {
 				w.WriteHeader(400)
@@ -248,6 +253,70 @@ type fixedVersion string
 
 func (v fixedVersion) Version() string { return string(v) }
 
+func TestDalinhaVisibilityAndDispatch(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef"
+	paths := testPaths(t)
+	installPlugin(t, paths, "1.21.3")
+	cfg, err := EnsureConfig(paths, 2456)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := fakeAgent(t, cfg.Token, `{"ready":true,
+		"players":[{"name":"Freya","afterlife_armed":true,"dalinha_token":"`+token+`"}],
+		"dalinha":{"scene_version":24,"phase":"ritual","run_id":"`+token+`","target_name":"Freya","detail":"private","participants":[{"id":"1234","name":"Sigurd","status":"cursed","online":false,"updated":123}]}}`)
+	fi := &fakeInstances{paths: paths, inst: domain.Instance{
+		ID: "main", Config: domain.InstanceConfig{Port: 2456, BepInExEnabled: true},
+		Status: domain.InstanceStatus{InstanceID: "main", State: domain.StateRunning},
+	}}
+	bus := &fakeBus{}
+	s := NewService(fi, bus, nil, nil)
+	s.http = srv.Client()
+	s.baseURL = func(int) string { return srv.URL }
+	ctx := context.Background()
+	s.tick(ctx)
+	if len(bus.events) != 1 {
+		t.Fatalf("expected one agent event, got %d", len(bus.events))
+	}
+	assertPublic := func(v any) {
+		t.Helper()
+		raw, err := json.Marshal(v)
+		if err != nil || strings.Contains(string(raw), token) || strings.Contains(string(raw), "dalinha") || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "Sigurd") || strings.Contains(string(raw), "afterlife_armed") {
+			t.Fatalf("unexpected public payload: %s (%v)", raw, err)
+		}
+	}
+	assertPublic(bus.events[0].Data)
+	for _, role := range []domain.Role{domain.RoleViewer, domain.RoleOperator} {
+		st, err := s.Info(ctx, "main", role)
+		if err != nil || st.Status == nil || len(st.Status.Players) != 1 {
+			t.Fatalf("missing status %v %v", st, err)
+		}
+		assertPublic(st)
+		m, err := s.Map(ctx, "main", role == domain.RoleOperator)
+		if err != nil || len(m.Players) != 1 {
+			t.Fatalf("missing map %v %v", m, err)
+		}
+		assertPublic(m)
+	}
+	admin, err := s.Info(ctx, "main", domain.RoleAdmin)
+	if err != nil || admin.Status == nil || admin.Status.Dalinha == nil || len(admin.Status.Dalinha.Participants) != 1 || admin.Status.Dalinha.Participants[0].Name != "Sigurd" || len(admin.Status.Players) != 1 {
+		t.Fatalf("admin status lost on redaction: %+v %v", admin, err)
+	}
+	run := admin.Status.Dalinha
+	raw, err := json.Marshal(admin)
+	if err != nil || !strings.Contains(string(raw), `"afterlife_armed":true`) || !strings.Contains(string(raw), `"scene_version":24`) {
+		t.Fatal("cinematic state not available for admin")
+	}
+	if run.Phase != "ritual" || run.RunID != token || run.TargetName != "Freya" || run.Detail != "private" || admin.Status.Players[0].DalinhaToken != token {
+		t.Fatalf("incomplete admin response: %+v", admin.Status)
+	}
+	for _, cmd := range []string{"dalinha", "dalinha_abort"} {
+		res, err := s.Command(ctx, "main", domain.AgentCommandRequest{Command: cmd, Target: token})
+		if err != nil || !res.OK {
+			t.Fatalf("%s: %v %v", cmd, res, err)
+		}
+	}
+}
+
 func TestService_PollInfoAndHiddenPositions(t *testing.T) {
 	paths := testPaths(t)
 	installPlugin(t, paths, "1.4.0")
@@ -269,7 +338,7 @@ func TestService_PollInfoAndHiddenPositions(t *testing.T) {
 
 	s.tick(context.Background())
 
-	info, err := s.Info(context.Background(), "main", false)
+	info, err := s.Info(context.Background(), "main", domain.RoleViewer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +351,7 @@ func TestService_PollInfoAndHiddenPositions(t *testing.T) {
 	if info.Status.Players[0].Position == nil || info.Status.Players[1].Position != nil {
 		t.Fatalf("viewer must not see the hidden player's position: %+v", info.Status.Players)
 	}
-	full, _ := s.Info(context.Background(), "main", true)
+	full, _ := s.Info(context.Background(), "main", domain.RoleOperator)
 	if full.Status.Players[1].Position == nil {
 		t.Fatal("operator must see every position")
 	}
@@ -309,7 +378,7 @@ func TestService_PollInfoAndHiddenPositions(t *testing.T) {
 	// Server goes away: one disconnect event, Connected false.
 	srv.Close()
 	s.tick(context.Background())
-	info, _ = s.Info(context.Background(), "main", false)
+	info, _ = s.Info(context.Background(), "main", domain.RoleViewer)
 	if info.Connected || info.LastError == "" || len(bus.events) != 2 {
 		t.Fatalf("disconnect not reported: %+v events=%d", info, len(bus.events))
 	}
@@ -457,7 +526,7 @@ func TestService_StatusArraysNeverNull(t *testing.T) {
 	s.baseURL = func(int) string { return srv.URL }
 	s.tick(context.Background())
 
-	info, err := s.Info(context.Background(), "main", false)
+	info, err := s.Info(context.Background(), "main", domain.RoleViewer)
 	if err != nil || info.Status == nil {
 		t.Fatalf("info: %+v %v", info, err)
 	}

@@ -5,14 +5,14 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth'
 import { useInstance } from './useInstance'
 import { useInstanceStatus } from './instanceActions'
-import { INSTANCE_TAB_ICONS, INSTANCE_TAB_LABELS, INSTANCE_TABS, isInstanceTab } from './tabs'
+import { INSTANCE_TAB_ICONS, INSTANCE_TAB_LABELS, instanceTabs, isInstanceTab } from './tabs'
 import { useInstanceTabBadges } from './useTabBadges'
 import { LifecycleControls } from './LifecycleControls'
 import { PendingRestartBanner } from './PendingRestartBanner'
 import classes from './InstancePage.module.css'
 import { pageTitle } from '../../lib/title'
 import { ApiError } from '../../api/client'
-import { NotFoundPage } from '../system'
+import { ForbiddenPage, NotFoundPage } from '../system'
 // Tab panels are code-split; keepMounted={false} means each loads on first
 // visit, behind the Suspense boundary around the panels below.
 const OverviewTab = lazy(() => import('./OverviewTab').then((m) => ({ default: m.OverviewTab })))
@@ -21,6 +21,8 @@ const MapTab = lazy(() => import('../map/MapTab').then((m) => ({ default: m.MapT
 const SurvivalTab = lazy(() => import('../survival/SurvivalTab').then((m) => ({ default: m.SurvivalTab })))
 const ConfigTab = lazy(() => import('./ConfigTab').then((m) => ({ default: m.ConfigTab })))
 const PlayersTab = lazy(() => import('./PlayersTab').then((m) => ({ default: m.PlayersTab })))
+const EventsTab = lazy(() => import('./EventsTab').then((m) => ({ default: m.EventsTab })))
+const PerformanceTab = lazy(() => import('./PerformanceTab').then((m) => ({ default: m.PerformanceTab })))
 const WorldsTab = lazy(() => import('./WorldsTab').then((m) => ({ default: m.WorldsTab })))
 const BackupsTab = lazy(() => import('./BackupsTab').then((m) => ({ default: m.BackupsTab })))
 const ModsTab = lazy(() => import('./ModsTab').then((m) => ({ default: m.ModsTab })))
@@ -35,6 +37,7 @@ export function InstancePage() {
   const { id = '', tab = 'overview' } = useParams()
   const navigate = useNavigate()
   const { hasRole } = useAuth()
+  const tabs = instanceTabs(hasRole('admin'))
   const inst = useInstance(id)
   const badges = useInstanceTabBadges(id)
   useDocumentTitle(pageTitle(inst.data?.name ?? id, isInstanceTab(tab) ? INSTANCE_TAB_LABELS[tab] : undefined))
@@ -46,6 +49,7 @@ export function InstancePage() {
   const config = inst.data?.config
 
   if (!isInstanceTab(tab)) return <NotFoundPage />
+  if (!tabs.includes(tab)) return <ForbiddenPage required="admin" />
 
   if (inst.isError) {
     if (inst.error instanceof ApiError && inst.error.status === 404) return <NotFoundPage />
@@ -81,11 +85,11 @@ export function InstancePage() {
         value={tab}
         onChange={(t) => navigate(`/instances/${id}/${t ?? 'overview'}`)}
         keepMounted={false}
-        classNames={{ list: classes.list, tab: classes.tab, tabLabel: classes.tabLabel }}
+        classNames={{ list: classes.list, tab: classes.tab, tabLabel: classes.tabLabel, tabSection: classes.tabSection }}
       >
         <Box visibleFrom="sm" style={{ overflowX: 'auto' }}>
           <Tabs.List style={{ flexWrap: 'nowrap' }}>
-            {INSTANCE_TABS.map((t) => {
+            {tabs.map((t) => {
               const Icon = INSTANCE_TAB_ICONS[t]
               const badge = badges[t]
               return (
@@ -113,7 +117,7 @@ export function InstancePage() {
           hiddenFrom="sm"
           value={tab}
           onChange={(e) => navigate(`/instances/${id}/${e.currentTarget.value}`)}
-          data={INSTANCE_TABS.map((t) => ({
+          data={tabs.map((t) => ({
             value: t,
             label: badges[t]?.count ? `${INSTANCE_TAB_LABELS[t]} (${badges[t]?.count})` : INSTANCE_TAB_LABELS[t],
           }))}
@@ -126,6 +130,8 @@ export function InstancePage() {
           <Tabs.Panel value="survival" pt="md"><SurvivalTab id={id} /></Tabs.Panel>
           <Tabs.Panel value="config" pt="md"><ConfigTab id={id} /></Tabs.Panel>
           <Tabs.Panel value="players" pt="md"><PlayersTab id={id} /></Tabs.Panel>
+          {hasRole('admin') && <Tabs.Panel value="events" pt="md"><EventsTab key={id} id={id} /></Tabs.Panel>}
+          {hasRole('admin') && <Tabs.Panel value="performance" pt="md"><PerformanceTab key={id} id={id} /></Tabs.Panel>}
           <Tabs.Panel value="worlds" pt="md"><WorldsTab id={id} /></Tabs.Panel>
           <Tabs.Panel value="backups" pt="md"><BackupsTab id={id} /></Tabs.Panel>
           <Tabs.Panel value="mods" pt="md"><ModsTab id={id} /></Tabs.Panel>

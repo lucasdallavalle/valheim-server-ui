@@ -5,7 +5,7 @@
 // wires it up to real hooks and CommandPalette.tsx only renders + filters it.
 import type { Instance, Role } from '../../api/types'
 import { PAGES } from '../../lib/routes'
-import { INSTANCE_TABS, INSTANCE_TAB_LABELS } from '../instances/tabs'
+import { instanceTabs, INSTANCE_TAB_LABELS } from '../instances/tabs'
 import { canRestart, canStart, canStop, stateLabel } from '../instances/instanceHelpers'
 
 export type PaletteGroup = 'Pages' | 'Instances' | 'This instance' | 'Theme' | 'Help'
@@ -74,12 +74,12 @@ export function buildPaletteActions(ctx: PaletteContext): PaletteAction[] {
 
   const current = ctx.current ? ctx.instances.find((i) => i.id === ctx.current!.id) : undefined
   if (ctx.current && current) {
-    for (const tab of INSTANCE_TABS) {
+    for (const tab of instanceTabs(ctx.hasRole('admin'))) {
       actions.push({
         id: `tab:${current.id}:${tab}`,
         group: 'This instance',
         label: `${current.name}: ${INSTANCE_TAB_LABELS[tab]}`,
-        keywords: [tab],
+        keywords: tab === 'events' ? [tab, 'dalinha'] : [tab],
         run: () => ctx.navigate(`/instances/${current.id}/${tab}`),
       })
     }

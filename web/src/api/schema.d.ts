@@ -1971,7 +1971,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Upload a world (.db + .fwl files, or one zip containing them) */
+        /**
+         * Upload a Valheim world from ZIP or matching legacy files
+         * @description Upload one ZIP containing a complete Valheim 1.0 world folder with its _main and chunk files, or a matching legacy .db and .fwl pair. A ZIP containing a legacy pair is also supported.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1996,6 +1999,26 @@ export interface paths {
                 422: components["responses"]["Error"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instances/{instanceId}/worlds/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a proposed world import without changing the save
+         * @description Checks the same world layout and required filenames as import. The preview does not extract archive contents or queue a job. Import requires a separate upload. It reads archive data and rechecks the destination.
+         */
+        post: operations["previewWorldImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2803,6 +2826,46 @@ export interface paths {
         };
         trace?: never;
     };
+    "/instances/{instanceId}/agent/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["instanceId"];
+            };
+            cookie?: never;
+        };
+        /** Recent host and game performance samples */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    instanceId: components["parameters"]["instanceId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Oldest first, details for the most recent sample only. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Performance"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instances/{instanceId}/agent": {
         parameters: {
             query?: never;
@@ -2858,7 +2921,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run an admin command through the agent (save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop) */
+        /**
+         * Run a command through the agent
+         * @description Only administrators may send cleanup commands or dalinha, dalinha_abort, encounter or encounter_config. Pass the live token in target and the scene ID in message for encounter. For manual fish rain use fish for all species or fish followed by a colon and one of meadows, forest, swamp, mountain, plains, mistlands, ashlands, ocean or deepnorth. Cleanup run and enable need the latest preview token as target. Preview and disable take no arguments. For encounter_config send only the settings CSV in message. Agents with scene_version 24 support vaccine, visions, medic and afterlife. Version 24 requires EnfermeirosDoSus 1.3.0 for those scenes and the cinematic ritual. Version 25 requires EnfermeirosDoSus 1.4.0 for named dialogue and sound effects in all 18 events. Sending afterlife toggles the next-death scene for the target session. No interactive command can be scheduled. During recovery, dalinha_abort requests a safe return retry for the pending run.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2882,8 +2948,10 @@ export interface paths {
                         "application/json": components["schemas"]["AgentCommandResult"];
                     };
                 };
+                403: components["responses"]["Error"];
                 /** @description Agent not installed or instance not running */
                 409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -3662,6 +3730,46 @@ export interface paths {
         get: operations["exportModProfile"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instances/{instanceId}/mods/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare an exported client profile with the installed Thunderstore mods
+         * @description Accepts either one .r2z or .zip profile archive up to 8 MiB or a Thunderstore profile share code. Reads export.r2x up to 1 MiB. Configuration files and unsupported providers are ignored. This operation makes no changes to the instance.
+         */
+        post: operations["compareModProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instances/{instanceId}/mods/profile-install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install the selected missing Thunderstore mods at their exact versions
+         * @description Queues a single job for operator-selected mods from a profile. Existing mod selections are skipped. The normal dependency resolver applies. Profile configuration files are not applied.
+         */
+        post: operations["installModProfileSelection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4629,6 +4737,15 @@ export interface components {
             has_db?: boolean;
             has_fwl?: boolean;
         };
+        WorldImportPreview: {
+            name: string;
+            /** @enum {string} */
+            layout: "directory" | "legacy";
+            file_count: number;
+            exists: boolean;
+            /** @description True when this is the active world and the instance must stop before importing */
+            requires_stop: boolean;
+        };
         /** @description One of Valheim's own rolling world copies in save/worlds_local. */
         GameBackup: {
             /** @description File stem or directory name, e.g. Midgard_backup_auto-20260909144803; the id for the restore call */
@@ -4730,6 +4847,30 @@ export interface components {
         Registry: {
             id: string;
             name: string;
+        };
+        ModProfileInstallRequest: {
+            packages: {
+                owner: string;
+                name: string;
+                version: string;
+            }[];
+        };
+        ModProfileComparison: {
+            profile_name: string;
+            matched: number;
+            differences: components["schemas"]["ModProfileDifference"][];
+            skipped_server_mods: string[];
+            skipped_profile_mods: string[];
+        };
+        ModProfileDifference: {
+            name: string;
+            reasons: ("missing_on_server" | "only_on_server" | "version" | "enabled")[];
+            profile?: components["schemas"]["ModProfileEntry"];
+            server?: components["schemas"]["ModProfileEntry"];
+        };
+        ModProfileEntry: {
+            version: string;
+            enabled: boolean;
         };
         Mod: {
             id: number;
@@ -4857,6 +4998,10 @@ export interface components {
             /** @description Platform id (Steam id or PlayFab id) */
             host: string;
             character_id?: string;
+            /** @description Next death scene armed for this session. Only returned to administrators by GET /agent. */
+            afterlife_armed?: boolean;
+            /** @description Opaque token issued by the server for this live character session. Only returned to administrators by GET /agent. */
+            dalinha_token?: string;
             /** @description The player shares their position on the map */
             visible: boolean;
             position?: components["schemas"]["Vec3"];
@@ -4886,6 +5031,34 @@ export interface components {
             remaining_seconds: number;
             position: components["schemas"]["Vec3"];
         };
+        DalinhaParticipant: {
+            /** @description Opaque character reference scoped to the world */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "unresolved" | "cursed" | "forgiven" | "avenged";
+            online: boolean;
+            /**
+             * Format: int64
+             * @description Unix seconds of last recorded status
+             */
+            updated: number;
+        };
+        /** @description Current or most recent run. Recovery blocks another trip for the affected character. Only returned to administrators by GET /agent. */
+        DalinhaStatus: {
+            /** @description Cinematic protocol version. Absent on legacy agents. */
+            scene_version?: number;
+            /** @enum {string} */
+            phase: "idle" | "preparing" | "travelling" | "ritual" | "returning" | "completed" | "aborted" | "failed" | "recovery";
+            participants?: components["schemas"]["DalinhaParticipant"][] | null;
+            /** @description Current or most recent encounter ID */
+            event?: string;
+            /** @description CSV of enabled mask, automatic flag, coal multiplier, gear flag, offering chance multiplier, manual count, manual duration seconds, offering cooldown minutes, optional offering count and duration limits, then optional boss and successful forge chances in percent */
+            settings?: string;
+            run_id?: string;
+            target_name?: string;
+            detail?: string;
+        };
         AgentStatus: {
             agent_version: string;
             game_version?: string;
@@ -4895,6 +5068,7 @@ export interface components {
             /** Format: date-time */
             captured_at: string;
             world: components["schemas"]["AgentWorld"];
+            dalinha?: components["schemas"]["DalinhaStatus"];
             /** @description Progression keys (boss defeats etc.); world modifiers are split out into modifiers (1.11+) */
             global_keys: string[];
             /** @description World difficulty modifiers (preset */
@@ -4911,6 +5085,56 @@ export interface components {
             position: components["schemas"]["Vec3"];
             /** Format: date-time */
             at: string;
+        };
+        Performance: {
+            connected: boolean;
+            samples: components["schemas"]["PerfSample"][];
+            backup?: components["schemas"]["BackupPerf"];
+            saves: components["schemas"]["SavePerf"][];
+        };
+        PerfSample: {
+            /** Format: date-time */
+            at: string;
+            online: number;
+            game?: components["schemas"]["GamePerf"];
+            cpu_pct?: number;
+            steal_pct?: number;
+            cores?: number[];
+            ram_total_mb?: number;
+            ram_used_mb?: number;
+        };
+        GamePerf: {
+            /** Format: date-time */
+            sampled_at: string;
+            window_s: number;
+            frame_ms: number;
+            peak_ms: number;
+            hitches: number;
+            agent_ms: number;
+            events_ms: number;
+            map_ms: number;
+            objects: number;
+            mods: string[];
+            players: components["schemas"]["PerfPlayer"][];
+        };
+        PerfPlayer: {
+            name: string;
+            latency_ms?: number;
+            nearby?: number;
+            send_bps?: number;
+            recv_bps?: number;
+        };
+        SavePerf: {
+            /** Format: date-time */
+            at: string;
+            duration_ms: number;
+            prepare_ms?: number;
+        };
+        BackupPerf: {
+            /** Format: date-time */
+            finished_at: string;
+            duration_ms: number;
+            result: string;
         };
         AgentInfo: {
             /** @description The plugin is present in BepInEx/plugins */
@@ -4931,8 +5155,8 @@ export interface components {
         };
         AgentCommandRequest: {
             /** @enum {string} */
-            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop";
-            /** @description Player name or platform id (kick */
+            command: "save" | "kick" | "ban" | "unban" | "broadcast" | "time" | "say" | "setkey" | "removekey" | "event" | "eventstop" | "dalinha" | "dalinha_abort" | "encounter" | "encounter_config" | "cleanup_preview" | "cleanup_run" | "cleanup_enable" | "cleanup_disable";
+            /** @description Player name or platform id for kick/ban/unban. For dalinha use dalinha_token, for dalinha_abort use run_id. Both require a nonzero id of exactly 32 lowercase hex digits. */
             target?: string;
             /** @description Text shown to every player (broadcast */
             message?: string;
@@ -5077,6 +5301,28 @@ export interface components {
             size?: number;
             /** @description Re-render even when a cached image exists */
             force?: boolean;
+        };
+        CleanupReport: {
+            world: string;
+            enabled: boolean;
+            token?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            observed: number;
+            eligible: number;
+            items: {
+                name: string;
+                stacks: number;
+                units: number;
+            }[];
+            history: {
+                /** Format: date-time */
+                at: string;
+                source: string;
+                removed: number;
+                units: number;
+                skipped: number;
+            }[];
         };
         AgentCommandResult: {
             ok: boolean;
@@ -5306,6 +5552,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    previewWorldImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["instanceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description World name, layout and current destination status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldImportPreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportModProfile: {
         parameters: {
             query: {
@@ -5332,6 +5610,65 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    compareModProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["instanceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                    /** Format: uuid */
+                    code?: string;
+                } & (unknown | unknown);
+            };
+        };
+        responses: {
+            /** @description Read-only comparison of versions and enabled states */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModProfileComparison"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    installModProfileSelection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["instanceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModProfileInstallRequest"];
+            };
+        };
+        responses: {
+            202: components["responses"]["JobResponse"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

@@ -7,15 +7,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/jonasthim/valheim-server-ui/internal/domain"
 )
 
-// agentFakeService implements AgentService for handler tests; only
-// ChatHistory needs real behaviour for GET /instances/{id}/chat (F-2.3).
-// Every other method is unused by these tests.
+// agentFakeService implements AgentService for handler tests.
 type agentFakeService struct {
+	lastCommand domain.AgentCommandRequest
+	infoRole    domain.Role
 	chatEntries []domain.ChatLogEntry
 	chatErr     error
 
@@ -25,12 +26,14 @@ type agentFakeService struct {
 	lastChatQ      string
 }
 
-func (f *agentFakeService) Info(context.Context, string, bool) (*domain.AgentInfo, error) {
-	return nil, domain.E(domain.CodeInternal, "unused")
+func (f *agentFakeService) Info(_ context.Context, _ string, role domain.Role) (*domain.AgentInfo, error) {
+	f.infoRole = role
+	return &domain.AgentInfo{}, nil
 }
 
-func (f *agentFakeService) Command(context.Context, string, domain.AgentCommandRequest) (*domain.AgentCommandResult, error) {
-	return nil, domain.E(domain.CodeInternal, "unused")
+func (f *agentFakeService) Command(_ context.Context, _ string, req domain.AgentCommandRequest) (*domain.AgentCommandResult, error) {
+	f.lastCommand = req
+	return &domain.AgentCommandResult{OK: true}, nil
 }
 
 func (f *agentFakeService) Catalog(context.Context, string) (*domain.AgentCatalog, error) {
@@ -84,6 +87,92 @@ func newAgentTestDeps(t *testing.T, role domain.Role) (*Deps, *agentFakeService)
 		Auth:  systemFakeAuth{user: &domain.User{ID: 1, Username: "tester", Role: role}},
 	}
 	return d, svc
+}
+
+func (f *agentFakeService) Performance(context.Context, string) (*domain.Performance, error) {
+	return &domain.Performance{}, nil
+}
+func TestPerformanceAdmin(t *testing.T) {
+	for role, want := range map[domain.Role]int{domain.RoleAdmin: 200, domain.RoleViewer: 403, domain.RoleOperator: 403} {
+		d, _ := newAgentTestDeps(t, role)
+		rec := httptest.NewRecorder()
+		NewRouter(d, nil).ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/instances/main/agent/performance", nil))
+		if rec.Code != want {
+			t.Fatalf("%s: %d", role, rec.Code)
+		}
+	}
+}
+func TestDalinhaCommands(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct {
+		role            domain.Role
+		command, target string
+		status          int
+	}{
+		{domain.RoleViewer, "cleanup_preview", "", http.StatusForbidden},
+		{domain.RoleOperator, "cleanup_disable", "", http.StatusForbidden},
+		{domain.RoleOperator, "cleanup_run", token, http.StatusForbidden},
+		{domain.RoleAdmin, "cleanup_enable", "", http.StatusUnprocessableEntity},
+		{domain.RoleAdmin, "cleanup_run", token, http.StatusOK},
+		{domain.RoleAdmin, "cleanup_preview", "", http.StatusOK},
+		{domain.RoleAdmin, "cleanup_disable", token, http.StatusUnprocessableEntity},
+		{domain.RoleAdmin, "cleanup_disable", "", http.StatusOK},
+		{domain.RoleViewer, "dalinha", token, http.StatusForbidden},
+		{domain.RoleOperator, "encounter", token, http.StatusForbidden},
+		{domain.RoleOperator, "encounter_config", "", http.StatusForbidden},
+		{domain.RoleAdmin, "encounter", token, http.StatusOK},
+		{domain.RoleAdmin, "encounter_config", "", http.StatusOK},
+		{domain.RoleOperator, "dalinha", token, http.StatusForbidden},
+		{domain.RoleOperator, "dalinha_abort", token, http.StatusForbidden},
+		{domain.RoleAdmin, "dalinha", "Bjorn", http.StatusUnprocessableEntity},
+		{domain.RoleAdmin, "dalinha_abort", "", http.StatusUnprocessableEntity},
+		{domain.RoleAdmin, "dalinha", token, http.StatusOK},
+		{domain.RoleAdmin, "dalinha_abort", token, http.StatusOK},
+		{domain.RoleOperator, "kick", "Bjorn", http.StatusOK},
+	} {
+		t.Run(string(tc.role)+"/"+tc.command, func(t *testing.T) {
+			d, svc := newAgentTestDeps(t, tc.role)
+			audit := &systemFakeAuditor{}
+			d.Audit = audit
+			router := NewRouter(d, nil)
+			const path = "/api/v1/instances/main/agent"
+			status := httptest.NewRecorder()
+			router.ServeHTTP(status, httptest.NewRequest(http.MethodGet, path, nil))
+			if status.Code != http.StatusOK || svc.infoRole != tc.role {
+				t.Fatalf("status request: %d, role %q", status.Code, svc.infoRole)
+			}
+			input := domain.AgentCommandRequest{Command: tc.command, Target: tc.target}
+			if tc.command == "encounter" {
+				input.Message = "trial"
+			}
+			if tc.command == "encounter_config" {
+				input.Message = "16383,1,5,1,100,60,40,30"
+			}
+			body, _ := json.Marshal(input)
+			req := httptest.NewRequest(http.MethodPost, path+"/commands", strings.NewReader(string(body)))
+			req.Header.Set(CSRFHeader, CSRFHeaderValue)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("want %d got %d: %s", tc.status, rec.Code, rec.Body.String())
+			}
+			if tc.status != http.StatusOK {
+				if svc.lastCommand.Command != "" || len(audit.calls) != 0 {
+					t.Fatal("rejected command was dispatched")
+				}
+				return
+			}
+			if svc.lastCommand != input || len(audit.calls) != 1 {
+				t.Fatalf("command %v, audit %v", svc.lastCommand, audit.calls)
+			}
+			call := audit.calls[0]
+			details, _ := json.Marshal(call.details)
+			if call.target == token || strings.Contains(string(details), token) || call.details["command"] != tc.command {
+				t.Fatalf("unexpected audit record: %+v", call)
+			}
+		})
+	}
 }
 
 func TestGetChatHistoryHandler_ReturnsEntriesAndDefaultsLimit(t *testing.T) {

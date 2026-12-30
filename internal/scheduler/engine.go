@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/robfig/cron/v3"
 
@@ -231,6 +232,9 @@ func (s *Service) executeAnnounce(ctx context.Context, sched scheduleRow) (*doma
 // agent configured) is recorded as a skip, mirroring skipForPlayers, rather
 // than a failure.
 func (s *Service) executeCommand(ctx context.Context, sched scheduleRow, req domain.AgentCommandRequest) (*domain.Job, string, error) {
+	if !slices.Contains(domain.OperatorAgentCommands, req.Command) {
+		return nil, "", domain.E(domain.CodeForbidden, "command cannot be scheduled")
+	}
 	if s.hooks.Command == nil {
 		return nil, "agent not configured", nil
 	}

@@ -1,4 +1,5 @@
 using System;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -44,6 +45,9 @@ namespace ValheimUI.Agent
         private ConfigEntry<string> _serverName;
         private volatile string _catalogJson = "{\"global_keys\":[],\"events\":[],\"server_name\":\"Server\"}";
         private float _lastCatalog = -1f;
+        private volatile bool _catalogRequested = true;
+        private AgentPerformance _performance = new AgentPerformance();
+        private float _retryPerformanceAt;
 
         /// <summary>For the Harmony patch that records Vegvisir discoveries.</summary>
         internal static Discoveries Discoveries { get; private set; }
@@ -86,6 +90,8 @@ namespace ValheimUI.Agent
         private string _cacheDir = "";
 
         private HttpApi _api;
+        internal readonly DropCleanup Cleanup = new DropCleanup();
+        internal readonly DalinhaServer Dalinha = new DalinhaServer();
         private readonly ConcurrentQueue<PendingCommand> _commands = new ConcurrentQueue<PendingCommand>();
         private volatile string _statusJson = "{\"ready\":false}";
         private float _lastCapture;
@@ -153,11 +159,11 @@ namespace ValheimUI.Agent
                 () => _token.Value,
                 () => _map.InfoJson(),
                 () => _map.Png(),
-                () => _objects.Json,
+                () => { _explored.Viewed(); return _objects.Json; },
                 () => _explored.InfoJson(),
                 () => _explored.MaskPng(),
                 (since, limit) => _chat.Since(since, limit),
-                () => _catalogJson);
+                () => { _catalogRequested = true; return _catalogJson; });
             try
             {
                 _api.Start(_bind.Value, port);
@@ -175,6 +181,7 @@ namespace ValheimUI.Agent
 
         private void OnDestroy()
         {
+            Dalinha.Shutdown();
             Instance = null;
             _explored.MaybeSave(true);
             _discoveries.MaybeSave(true);
@@ -186,12 +193,32 @@ namespace ValheimUI.Agent
             if (_api == null) return;
 
             var now = Time.realtimeSinceStartup;
+            var started = Stopwatch.GetTimestamp();
+            if (_worldReadyAt >= 0f && now >= _retryPerformanceAt)
+            {
+                try { _performance.Frame(started); }
+                catch (Exception e)
+                {
+                    _performance = new AgentPerformance();
+                    _retryPerformanceAt = now + 60f;
+                    Logger.LogWarning("Performance sample unavailable: " + e.Message);
+                }
+            }
+            long section = Stopwatch.GetTimestamp();
+            Dalinha.Animate(now);
+            Dalinha.AnimateEncounter(now);
+            _performance.EventTicks += Stopwatch.GetTimestamp() - section;
             if ((now - _lastCapture) * 1000f >= Math.Max(100, _intervalMs.Value))
             {
                 _lastCapture = now;
                 try
                 {
                     var snap = GameState.Capture();
+                    section = Stopwatch.GetTimestamp();
+                    try { Dalinha.Refresh(snap, now); }
+                    catch (Exception e) { Logger.LogWarning("Dalinha unavailable: " + e.Message); }
+                    _performance.EventTicks += Stopwatch.GetTimestamp() - section;
+                    if (snap.Ready && now >= _retryPerformanceAt) snap.PerformanceJson = _performance.Json;
                     _latestSnapshot = snap;
                     if (snap.Ready && _gameVersion.Length == 0) _gameVersion = GameState.GameVersion();
                     if (snap.Ready && _worldReadyAt < 0f)
@@ -201,6 +228,7 @@ namespace ValheimUI.Agent
                         _explored.Load(snap.Seed, _cacheDir);
                         _discoveries.Load(snap.Seed, _cacheDir);
                     }
+                    section = Stopwatch.GetTimestamp();
                     if (snap.Ready && _explored.Loaded)
                     {
                         foreach (var p in snap.Players)
@@ -208,9 +236,9 @@ namespace ValheimUI.Agent
                             if (p.HasPosition) _explored.Explore(p.Position, Exploration.ExploreRadius);
                         }
                         _explored.MaybeSave(false);
-                        _explored.MaybeEncode();
                         _discoveries.MaybeSave(false);
                     }
+                    _performance.MapTicks += Stopwatch.GetTimestamp() - section;
                     _statusJson = snap.ToJson(BuildInfo.Version, _gameVersion, now - _startedAt, _pings.Snapshot());
                     if (snap.Ready) RecordDeathsFromZDOs(snap);
                     DiffPeers(snap);
@@ -223,6 +251,8 @@ namespace ValheimUI.Agent
 
             if (_worldReadyAt >= 0f)
             {
+                section = Stopwatch.GetTimestamp();
+                Cleanup.Tick(now);
                 // Map: start automatically a little after the world loaded (so
                 // the first minutes go to players), then render in slices.
                 if (_mapAutoRender.Value && _map.Current == MapRenderer.State.Idle && now - _worldReadyAt > 15f)
@@ -231,11 +261,13 @@ namespace ValheimUI.Agent
                 }
                 _map.Step(Math.Max(1, _mapBudgetMs.Value));
                 _objects.Step();
-                if (now - _lastCatalog > 30f)
+                _performance.MapTicks += Stopwatch.GetTimestamp() - section;
+                if (_catalogRequested && now - _lastCatalog > 30f)
                 {
+                    _catalogRequested = false;
                     _lastCatalog = now;
                     try { _catalogJson = Catalog.Build(ResolveServerName()); }
-                    catch (Exception e) { Logger.LogWarning("agent catalog failed: " + e.Message); }
+                    catch (Exception e) { _catalogRequested = true; Logger.LogWarning("agent catalog failed: " + e.Message); }
                 }
             }
 
@@ -267,10 +299,12 @@ namespace ValheimUI.Agent
                     PushEvent("command", "{\"name\":" + JsonWriter.Quote(cmd.Name) + ",\"message\":" + JsonWriter.Quote(cmd.Result.Message) + "}");
                 }
             }
+            _performance.AgentTicks += Stopwatch.GetTimestamp() - started;
         }
 
         private void DiffPeers(StateSnapshot snap)
         {
+            if (snap.Players.Count == 0 && _lastPeers.Count == 0) return;
             var current = new Dictionary<long, string>();
             foreach (var p in snap.Players) current[p.Uid] = p.Name;
             foreach (var kv in current)
@@ -455,6 +489,7 @@ namespace ValheimUI.Agent
             w.EndObject();
             PushEvent("player.death", w.ToString());
             if (objectID != ZDOID.None) _recordedDeaths.Add(objectID);
+            Dalinha.OnDeath(snap.WorldUID, objectID, playerID);
         }
 
         private string EventsSince(long since)

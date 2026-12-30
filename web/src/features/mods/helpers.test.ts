@@ -4,7 +4,7 @@
 //   node --experimental-strip-types --test web/src/features/mods/helpers.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { matchModConfigs } from './helpers.ts'
+import { editorFiles, matchModConfigs } from './helpers.ts'
 
 const mod = { owner: 'Azumatt', name: 'AzuAutoStore' }
 
@@ -24,4 +24,19 @@ test('an unrelated file does not match', () => {
 
 test('matching is case-insensitive', () => {
   assert.deepEqual(matchModConfigs(mod, [{ name: 'AZUMATT.AZUAUTOSTORE.YML' }]), ['AZUMATT.AZUAUTOSTORE.YML'])
+})
+
+test('config shortcuts resolve GUID aliases without broadening uninstall matches', () => {
+  const mod = { owner: 'NooblyCrew', name: 'EquipmentAndQuickSlotsPlus' }
+  const files = [{ name: 'randyknapp.mods.equipmentandquickslots.cfg' }, { name: 'other.slots.cfg' }]
+  assert.deepEqual(editorFiles(mod, files), [files[0].name])
+  assert.deepEqual(matchModConfigs(mod, files), [])
+  assert.deepEqual(editorFiles({owner:'Balrond',name:'balrond_constructions'}, [{name:'balrond.astafaraios.BalrondConstructions.cfg'}]), ['balrond.astafaraios.BalrondConstructions.cfg'])
+})
+
+test('MundoCraftSync opens only its local configuration without changing uninstall candidates', () => {
+  const mod = { owner: 'Local', name: 'MundoCraftSync' }
+  const files = [{ name: 'local.mundo.craftsync.cfg' }, { name: 'other.craftsync.cfg' }]
+  assert.deepEqual(editorFiles(mod, files), [files[0].name])
+  assert.deepEqual(matchModConfigs(mod, files), [])
 })

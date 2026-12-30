@@ -2,7 +2,9 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -17,6 +19,20 @@ func registerAgentRoutes(r chi.Router, d *Deps) {
 	guard := requireService(func() bool { return d.Agent != nil }, "agent service not configured")
 	modsGuard := requireService(func() bool { return d.Mods != nil }, "mods service not configured")
 
+	r.With(RequireRole(domain.RoleAdmin), guard).Get("/instances/{instanceId}/agent/performance", func(w http.ResponseWriter, r *http.Request) {
+		id, err := InstanceID(r)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		perf, err := d.Agent.Performance(r.Context(), id)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		WriteJSON(w, http.StatusOK, perf)
+	})
 	r.With(RequireRole(domain.RoleViewer), guard).
 		Get("/instances/{instanceId}/agent", getAgentHandler(d))
 	r.With(RequireRole(domain.RoleOperator), guard).
@@ -273,11 +289,7 @@ func getAgentHandler(d *Deps) http.HandlerFunc {
 			WriteError(w, err)
 			return
 		}
-		// Players who hide their map position stay hidden from viewers; an
-		// operator sees everyone (the same people they can kick).
-		u := UserFrom(r.Context())
-		includeHidden := u != nil && u.Role.AtLeast(domain.RoleOperator)
-		info, err := d.Agent.Info(r.Context(), id, includeHidden)
+		info, err := d.Agent.Info(r.Context(), id, UserFrom(r.Context()).Role)
 		if err != nil {
 			WriteError(w, err)
 			return
@@ -299,14 +311,12 @@ func agentCommandHandler(d *Deps) http.HandlerFunc {
 			return
 		}
 		var fields []domain.FieldError
-		known := false
-		for _, c := range domain.AgentCommands {
-			if c == req.Command {
-				known = true
-			}
-		}
-		if !known {
-			fields = append(fields, domain.FieldError{Field: "command", Message: "must be one of save, kick, ban, unban, broadcast, time, say, setkey, removekey, event, eventstop"})
+		interactive := !slices.Contains(domain.OperatorAgentCommands, req.Command)
+		if !slices.Contains(domain.AgentCommands, req.Command) {
+			fields = append(fields, domain.FieldError{Field: "command", Message: "must be one of " + strings.Join(domain.AgentCommands, ", ")})
+		} else if interactive && !UserFrom(r.Context()).Role.AtLeast(domain.RoleAdmin) {
+			WriteError(w, domain.E(domain.CodeForbidden, "requires role admin"))
+			return
 		}
 		fields = append(fields, domain.ValidateAgentCommand(req)...)
 		if len(fields) > 0 {
@@ -319,6 +329,10 @@ func agentCommandHandler(d *Deps) http.HandlerFunc {
 			return
 		}
 		details := map[string]any{"command": req.Command, "ok": res.OK}
+		if interactive {
+			// Never persist ephemeral session or run tokens in the audit log.
+			req.Target = ""
+		}
 		if req.Target != "" {
 			details["target"] = req.Target
 		}

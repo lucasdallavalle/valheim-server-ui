@@ -96,7 +96,7 @@ function ConfigTabBody({ id, instance }: { id: string; instance: Instance }) {
       qc.setQueryData(['instances', id, 'detail'], res.instance)
       await qc.invalidateQueries({ queryKey: ['instances', 'list'] })
       unsaved.markClean()
-      notifySuccess('Changes saved')
+      notifySuccess(res.instance.status.pending_restart ? 'Saved. Some changes require a restart.' : 'Changes saved')
     } catch (e) {
       if (e instanceof ApiError) {
         const fields = e.fieldErrors()

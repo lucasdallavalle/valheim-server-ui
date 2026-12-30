@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/robfig/cron/v3"
@@ -68,18 +69,9 @@ func validateKindPayload(in domain.ScheduleInput) []domain.FieldError {
 		if in.Command == nil {
 			fs = append(fs, domain.FieldError{Field: "command", Message: "required"})
 		} else {
-			// ValidateAgentCommand checks a verb's arguments, not the verb
-			// itself (the API handler does that separately), so an unknown
-			// command must be rejected here or it would only fail at run time.
-			known := false
-			for _, c := range domain.AgentCommands {
-				if c == in.Command.Command {
-					known = true
-					break
-				}
-			}
-			if !known {
-				fs = append(fs, domain.FieldError{Field: "command.command", Message: "must be one of " + strings.Join(domain.AgentCommands, ", ")})
+			// Live, admin-only commands must never be stored for later execution.
+			if !slices.Contains(domain.OperatorAgentCommands, in.Command.Command) {
+				fs = append(fs, domain.FieldError{Field: "command.command", Message: "must be one of " + strings.Join(domain.OperatorAgentCommands, ", ")})
 			}
 			for _, cf := range domain.ValidateAgentCommand(*in.Command) {
 				fs = append(fs, domain.FieldError{Field: "command." + cf.Field, Message: cf.Message})

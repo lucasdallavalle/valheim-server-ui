@@ -2,6 +2,7 @@
 export { ModLoaderCard } from './ModLoaderCard'
 export { InstalledModsTable } from './InstalledModsTable'
 export { UploadModCard } from './UploadModCard'
+export { ModProfilesCard } from './ModProfilesCard'
 export { ThunderstoreBrowser } from './ThunderstoreBrowser'
 export { ConfigEditor } from './ConfigEditor'
 export { CheckModUpdatesButton } from './CheckModUpdatesButton'

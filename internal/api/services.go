@@ -104,6 +104,7 @@ type BackupService interface {
 	Upload(ctx context.Context, instanceID, filename string, r io.Reader) (*domain.Backup, error)
 
 	ListWorlds(ctx context.Context, instanceID string) ([]domain.World, error)
+	PreviewWorldImport(ctx context.Context, instanceID string, files map[string]io.Reader) (domain.WorldImportPreview, error)
 	EnqueueWorldImport(ctx context.Context, instanceID string, files map[string]io.Reader, overwrite bool, requestedBy string) (*domain.Job, error)
 	DeleteWorld(ctx context.Context, instanceID, world string) error
 	// EnqueueWorldRegenerate backs up and deletes the ACTIVE world's files so
@@ -158,6 +159,9 @@ type ModService interface {
 	// skipped lists the FullName of every installed mod omitted from the
 	// profile (not from Thunderstore, or an unparseable version).
 	ExportProfile(ctx context.Context, instanceID string) ([]byte, []string, error)
+	CompareProfile(ctx context.Context, instanceID string, r io.Reader) (*domain.ModProfileComparison, error)
+	CompareProfileCode(ctx context.Context, instanceID, code string) (*domain.ModProfileComparison, error)
+	EnqueueProfileInstall(ctx context.Context, instanceID string, packages []domain.ProfilePackage, requestedBy string) (*domain.Job, error)
 }
 
 // WP-08
@@ -205,9 +209,10 @@ func RequestedBy(r *http.Request) string {
 
 // AgentService is the Valheim UI Agent integration (internal/agent).
 type AgentService interface {
+	Performance(context.Context, string) (*domain.Performance, error)
 	// Info reports the agent's install/connection state and last snapshot;
-	// includeHidden keeps positions of players hiding on the map.
-	Info(ctx context.Context, instanceID string, includeHidden bool) (*domain.AgentInfo, error)
+	// role determines access to hidden positions and private event details.
+	Info(ctx context.Context, instanceID string, role domain.Role) (*domain.AgentInfo, error)
 	Command(ctx context.Context, instanceID string, req domain.AgentCommandRequest) (*domain.AgentCommandResult, error)
 	// Catalog returns the pickers for the key and event commands.
 	Catalog(ctx context.Context, instanceID string) (*domain.AgentCatalog, error)
