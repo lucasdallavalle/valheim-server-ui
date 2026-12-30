@@ -1,8 +1,18 @@
-﻿# EnfermeirosDoSus v26 · MundoCraftSync 1.5.0
+﻿# EnfermeirosDoSus v26 · MundoCraftSync 1.5.1
+
+## Conexão 1.5.1
+
+No CCS 1.0.11, Fixed com RequireClients=false suprime o anúncio do cliente.
+O modo Conditional envia a versão mesmo em perfis opcionais já existentes.
+Com RequireClients=true o modo continua Fixed. O mínimo permanece 1.5.0.
+Não é necessário reinstalar o servidor 1.5.0. Para validar, confira a versão
+recebida pelo servidor antes de PeerInfo e os valores sincronizados no cliente.
+Teste também um cliente ausente em servidor obrigatório e a conexão de um
+perfil opcional a um servidor sem o plugin.
 
 ## Jogadores
 
-Use o modpack 1.5.0 com dependências em um perfil novo ou instale manualmente.
+Use o modpack 1.5.1 com dependências em um perfil novo ou instale manualmente.
 No modo manual, importe MundoFeraDimais-v26.r2z e extraia o ZIP Cliente na raiz
 do perfil. Quem já tem um perfil v22 funcional pode substituir somente a DLL.
 Não combine as duas formas. Existe uma única DLL MundoCraftSync.dll por perfil.

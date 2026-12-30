@@ -7,7 +7,7 @@ using BepInEx.Configuration;
 using ConditionalConfigSync;
 using Sync = ConditionalConfigSync.ConditionalConfigSync;
 
-[BepInPlugin(Id, "Mundo Craft Sync", "1.5.0")]
+[BepInPlugin(Id, "Mundo Craft Sync", "1.5.1")]
 [BepInDependency("_shudnal.ConditionalConfigSync", "1.0.11")]
 [BepInDependency(Craft, "4.0.7")]
 public sealed partial class MundoCraftSync : BaseUnityPlugin
@@ -35,8 +35,11 @@ public sealed partial class MundoCraftSync : BaseUnityPlugin
         var required = Config.Bind("Server", "RequireClients", false,
             "Require Mundo Craft Sync on connecting clients. Read on startup.");
         sync = new Sync(Id) {
-            DisplayName = "Mundo Craft Sync", CurrentVersion = "1.5.0",
+            DisplayName = "Mundo Craft Sync", CurrentVersion = "1.5.1",
             MinimumRequiredVersion = "1.5.0", ModRequired = required.Value,
+            // CCS 1.0.11 suppresses the client handshake for Fixed + optional.
+            // Advertise even on existing optional profiles. Keep strict servers fixed.
+            ModRequirementMode = required.Value ? ModRequirementMode.Fixed : ModRequirementMode.Conditional,
             AllowClientConfigUpdatesWhenUnlocked = false
         };
         sync.IsLocked = true;
@@ -57,7 +60,7 @@ public sealed partial class MundoCraftSync : BaseUnityPlugin
     void Report()
     {
         Logger.LogInfo("Registered=" + registered + " range=" + range.Value +
-            " required=" + sync.ModRequired + " locked=" + sync.IsLocked +
+            " required=" + sync.ModRequired + " mode=" + sync.ModRequirementMode + " locked=" + sync.IsLocked +
             " initialSync=" + sync.InitialSyncDone);
     }
 
