@@ -6,11 +6,15 @@
     ['cadence','Frequência por jogador','Conta oportunidades de envio e o maior intervalo entre elas.'],
     ['pace','Distribuição por frame','Usa o frame de preparação com dois ou mais jogadores e folga de processamento.'],
     ['adaptive','Orçamento adaptativo','De 10 a 14 KiB por conexão, com compensação limitada para dados em trânsito.'],
+    ['creatureQueue','Fila de criaturas','Prioriza atualizações de criaturas a até 64 m ou com golpe em análise.'],
+    ['aging','Tempo de espera','Reserva espaço para atualizações que aguardam há 500 ms ou mais.'],
+    ['owners','Controle das criaturas','Amostra quem simula cada criatura a cada 5 s e registra trocas.'],
+    ['congestion','Congestionamento por jogador','Reduz o lote gradualmente até 6 KiB por conexão congestionada e recupera aos poucos.'],
     ['priority','Prioridade contextual','Antecipa trocas de controle e objetos prioritários próximos em até uma posição.'],
     ['smartSave','Salvamento inteligente','Adia o save automático por até 45 s em combate, sobrecarga ou backup.'],
-    ['profile','Medição de mods','Mede chamadas Update dos plugins compatíveis. Ative somente para diagnóstico.'],
-    ['balance','Distribuição experimental','Apenas Neck selvagem fora de combate. Uma troca por 30 s. Validar em cópia antes de usar.'],
-    ['cleanup','Limpeza periódica','Adia até 5 min com jogadores online. Libera aos 8 GiB de memória residente.']
+    ['profile','Medição de mods','Mede Update, FixedUpdate e LateUpdate dos plugins compatíveis. Ative somente para diagnóstico.'],
+    ['balance','Distribuição experimental','Necks e três tipos de carbonizados parados e sem alerta detectado. Até uma troca a cada 30 s. Teste em cópia.'],
+    ['cleanup','Limpeza periódica','Espera o servidor esvaziar. A partir de 6 GiB permite limpeza em período tranquilo e aos 8 GiB libera imediatamente.']
   ]
   const host=document.createElement('div')
   const dom=host.attachShadow({mode:'open'})
@@ -36,19 +40,23 @@
     td,th{padding:9px;border-bottom:1px solid #334155;font-variant-numeric:tabular-nums}th{color:#abbacc}td:first-child,th:first-child{text-align:left}
     canvas{width:100%;height:78px;display:block;margin:10px 0;background:#0d121a;border-radius:7px}footer{margin-top:16px}
   </style>
-  <header><div><small>MundoFeraDimais · Servidor · v18</small><h2>Desempenho de rede</h2></div><button id="close">Fechar ×</button></header>
+  <header><div><small>MundoFeraDimais · Servidor · v19</small><h2>Desempenho de rede</h2></div><button id="close">Fechar ×</button></header>
   <p id="status" role="status">Consultando o servidor…</p>
   <section id="cards"></section>
   <h3>Conexões</h3><div class="table" id="players"></div>
+  <details style="margin-top:14px"><summary id="ownerTitle">Criaturas e responsáveis</summary>
+  <p>Amostra de até 32 criaturas, com prioridade para trocas recentes. A distância é até o jogador responsável.</p>
+  <div class="table" id="animals"></div></details>
   <h3>Histórico de desempenho</h3>
   <select id="window" aria-label="Período" style="padding:6px;margin-bottom:8px"><option value="1800">30 minutos</option><option value="21600">6 horas</option><option value="86400">24 horas</option></select>
   <p id="report"></p><p id="range"></p><canvas width="1000" height="100" aria-label="Fila máxima e picos de frame ao longo do tempo"></canvas>
   <p id="stats"></p><p id="events"></p>
   <h3>Controles do servidor</h3><section id="controls"></section>
-  <details id="experimental" hidden style="margin-top:16px"><summary>Pré-geração experimental de uma zona</summary>
+  <details id="experimental" hidden style="margin-top:16px"><summary>Pré-geração de terreno · experimental</summary>
   <p>Somente com o servidor vazio. Altera o mundo permanentemente. Use em cópia primeiro. Salvar outra configuração cancela o pedido pendente.</p>
   X <input id="zx" type="number" min="-150" max="150" style="width:80px;height:30px"> Y <input id="zy" type="number" min="-150" max="150" style="width:80px;height:30px">
-  <button id="generate">Gerar zona</button> <span id="lab"></span></details>
+  <select id="batch" aria-label="Área de pré-geração"><option value="ash">Ashlands · até 3 × 3 zonas</option><option value="one">Uma zona · qualquer bioma</option></select>
+  <button id="generate">Gerar</button> <span id="lab"></span></details>
   <footer><p id="hint" role="status"></p><div class="flex"><button id="reset">Modo nativo</button><button id="save">Salvar alterações</button></div></footer>`
   const el=id=>dlg.querySelector('#'+id)
   for(const [k,title,help] of fields){
@@ -77,10 +85,11 @@
     const worst=k=>data.reduce((a,p)=>(p[k]||0)>(a[k]||0)?p:a,{})
     const z=worst('zoneMs'),m=worst('modPeak')
     el('report').textContent=[
-      'Picos por janela de 10 s','CPU steal '+(data.some(p=>p.cpu!=null)?fmt(maxOf('cpu'),1)+'%':'—'),
+      'Picos por janela de 10 s','Espera de objetos '+fmt(maxOf('waitMs'))+' ms',
+      'Reordenações de criaturas '+fmt(total('moved'))+' · por espera '+fmt(total('aged'))+' · lotes limitados '+fmt(total('limited')),'CPU steal '+(data.some(p=>p.cpu!=null)?fmt(maxOf('cpu'),1)+'%':'—'),
       'Intervalo '+fmt(maxOf('gap'))+' ms','Save '+fmt(maxOf('save'))+' ms',
       'Dano observado '+total('hits')+' · quedas de vida '+total('changes')+' · maior espera '+fmt(maxOf('delay'))+' ms',
-      z.zone&&('Zona '+z.zone+' · '+fmt(z.zoneMs)+' ms'),m.mod&&('Update '+m.mod+' · '+fmt(m.modPeak,2)+' ms')
+      z.zone&&('Zona '+z.zone+' · '+fmt(z.zoneMs)+' ms'),m.mod&&('Mod '+m.mod+' · '+fmt(m.modPeak,2)+' ms')
     ].filter(Boolean).join('   /   ')
 
     const c=dlg.querySelector('canvas'),g=c.getContext('2d')
@@ -107,9 +116,9 @@
   function render({saved,live,history,now,admin:allowed}){
     admin=allowed
     const fresh=live&&Math.abs(now-live.at)<12
-    const ok=fresh&&!live.fault&&fields.every(([k])=>saved[k]===live.settings[k])&&saved.revision===live.settings.revision
+    const ok=fresh&&live.v19?.version===19&&!live.fault&&fields.every(([k])=>saved[k]===live.settings[k])&&saved.revision===live.settings.revision&&['preGenerate','ashBatch','zoneX','zoneY','request'].every(k=>saved[k]===live.settings[k])
     el('status').dataset.alert=String(!ok||!!live?.pressure)
-    el('status').textContent='Revisão '+saved.revision+' salva · '+(!fresh?'Sem confirmação recente do servidor':live.fault?'Proteção ativa · '+live.fault:!ok?'Aguardando aplicação · servidor na revisão '+live.settings.revision:!live.active?'Modo nativo confirmado':(live.pressure?'Proteção de carga ativa':'Configuração aplicada')+' · '+clock(live.at))
+    el('status').textContent='Revisão '+saved.revision+' salva · '+(!fresh?'Sem confirmação recente do servidor':live.fault?'Proteção ativa · '+live.fault:live.v19?.version!==19?'Aguardando plugin v19':!ok?'Aguardando aplicação · servidor na revisão '+live.settings.revision:!live.active?'Modo nativo confirmado':(live.pressure?'Proteção de carga ativa':'Configuração aplicada')+' · '+clock(live.at))
     if(!dirty){
       current=saved
       for(const [k] of fields)el(k).checked=saved[k]
@@ -118,6 +127,8 @@
     controls()
     const cards=el('cards'),table=el('players')
     cards.replaceChildren();table.replaceChildren()
+    el('animals').replaceChildren()
+    el('ownerTitle').textContent='Criaturas e responsáveis'
     for(const p of history||[]){
       while(points.length && points.at(-1).at>=p.at)points.pop()
       const prev=points.at(-1)
@@ -129,7 +140,7 @@
     graph(points.filter(p=>now-p.at<Number(el('window').value)))
     el('experimental').hidden=!admin
     el('generate').disabled=!admin||dirty||!ok||!saved.observe||live?.rows?.length!==0
-    el('lab').textContent=live?.v18?.lab||'' 
+    el('lab').textContent=(saved.preGenerate?'Pedido '+saved.request+' · '+saved.zoneX+', '+saved.zoneY+' · ':'')+(live?.v18?.lab||'')
     if(!fresh||!live.active){table.textContent='Sem telemetria ativa.';return}
     function card(title,value,desc){
       const a=document.createElement('article')
@@ -137,13 +148,24 @@
       ;[title,value,desc].forEach((s,i)=>a.children[i].textContent=s)
       cards.append(a)
     }
+    const net=live.v19||{}
+    if(live.settings.owners){
+      el('ownerTitle').textContent='Criaturas e responsáveis · '+fmt(net.trackedCount)+' monitoradas'
+      const t=document.createElement('table')
+      for(const row of [['Criatura','Identificador','Responsável','Distância','Trocas'],...(net.animals||[]).map(a=>[a.name,a.id,a.owner,fmt(a.distance)+' m',fmt(a.swaps)])]){
+        const tr=t.insertRow()
+        for(const value of row)tr.insertCell().textContent=value
+      }
+      el('animals').append(t)
+    }else el('animals').textContent='Monitoramento desativado.'
     const v=live.v18||{},last=points.at(-1)
+    card('Balanceamento',fmt(v.transfers)+' trocas',live.settings.balance?'Experimental · sessão atual':'Desativado')
     card('CPU steal',last?.cpu==null?'—':fmt(last.cpu,1)+'%', 'Pico da janela · '+(v.backup?'backup em curso':'host da VPS'))
     card('Combate · vida observada',v.changes?fmt(v.hpMs)+' ms':'—',fmt(v.seen)+' golpes encaminhados · '+fmt(v.changes)+' quedas de vida · '+fmt(v.overlaps)+' sobrepostos · '+fmt(v.swaps)+' trocas de dono · '+fmt(v.expired)+' sem confirmação')
     card('Processamento do golpe',v.seen?fmt(v.routeMs,2)+' ms':'—','RPC no servidor · golpes locais podem ficar invisíveis')
     card('Salvamento',v.held?'Adiado '+fmt(v.held)+' s':v.saves?fmt(v.saveMs)+' ms':'—','Gravação em segundo plano · '+fmt(v.writeMs)+' ms')
     card('Geração de terreno',v.zone||'—','Zona mais lenta · '+fmt(v.zoneMs)+' ms')
-    card('Impacto dos mods',v.mods||'—',live.settings.profile?'Maior Update '+fmt(v.modPeak,2)+' ms · total '+fmt(v.modMs,2)+' ms':'Medição opcional de Update')
+    card('Impacto dos mods',v.mods||'—',live.settings.profile?fmt(net.methods)+' métodos · pico '+fmt(v.modPeak,2)+' ms · total '+fmt(v.modMs,2)+' ms':'Medição opcional')
     card('Pior frame da janela',fmt(live.peak,1)+' ms',fmt(live.memory)+' MiB residentes · '+fmt(live.window,1)+' s de amostra')
     card('Ciclos antecipados',fmt(live.paced),fmt(live.promoted)+' ajustes de prioridade nesta sessão')
     card('Limpeza de recursos',live.deferred>=0?'Adiada '+fmt(live.deferred)+' s':fmt(live.cleanups)+' na sessão',live.lastClean?clock(live.lastClean)+' · pico de '+fmt(live.cleanPeak)+' ms em 15 s':'Nenhuma limpeza registrada')
@@ -155,6 +177,10 @@
       summary.textContent=p.name+' · '+link+' · Pico da fila: '+fmt(p.queuePeak)+' B'
       summary.style.marginTop='14px'
       table.append(summary)
+      const d=p.delivery||{}
+      const delivery=document.createElement('p')
+      delivery.textContent='Reordenações de criaturas '+fmt(d.moved)+' · por espera '+fmt(d.aged)+' · espera máxima '+fmt(d.waitMs)+' ms · lotes limitados '+fmt(d.limited)
+      table.append(delivery)
       const data=[['Jogador',p.name],['Ping / variação (ms)',fmt(s.ping)+' / '+fmt(s.jitter,1)],['Qualidade local / remota (%)',fmt(s.quality,1)+' / '+fmt(s.remote,1)],['Envio / entrada (KiB/s)',fmt(s.send/1024,1)+' / '+fmt(s.receive/1024,1)],['Fila / orçamento (B)',fmt(p.queue)+' / '+fmt(p.budget)],['Espera (ms)',fmt(s.delay,1)],['Pendentes / em trânsito (B)',fmt(s.pending)+' / '+fmt(s.flight)],['Bloqueios',fmt(p.blocked)]]
       const grid=rows=>{const t=document.createElement('table');for(const head of [true,false]){const tr=t.insertRow();for(const pair of rows){const cell=document.createElement(head?'th':'td');cell.textContent=pair[head?0:1];tr.append(cell)}}table.append(t)}
       grid(data)
@@ -182,7 +208,8 @@
   el('generate').onclick=()=>{
     const zoneX=el('zx').valueAsNumber,zoneY=el('zy').valueAsNumber
     if(!Number.isInteger(zoneX)||!Number.isInteger(zoneY)||zoneX**2+zoneY**2>22500){el('lab').textContent='Zona inválida';return}
-    if(confirm('Gerar permanentemente a zona '+zoneX+', '+zoneY+' em MundoFeraDimais?'))refresh(true,{preGenerate:true,zoneX,zoneY})
+    const ashBatch=el('batch').value==='ash'
+    if(confirm('Gerar permanentemente '+(ashBatch?'até 9 zonas com centro nas Ashlands ao redor de ':'uma zona em ')+zoneX+', '+zoneY+' em MundoFeraDimais?'))refresh(true,{preGenerate:true,ashBatch,zoneX,zoneY})
   }
   el('save').onclick=()=>refresh(true)
   el('close').onclick=()=>dlg.close()

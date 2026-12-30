@@ -10,7 +10,35 @@ a sessão com GET /api/v1/auth/me antes de cada consulta ou alteração.
 A aba Rede fica no topo da navegação lateral. A revisão salva pode ficar
 pendente quando o mundo estiver parado ou o plugin não confirmar a aplicação.
 
-## Controles
+## v19 · MundoNetwork 1.2.0
+
+As seções seguintes documentam também as versões anteriores. Na v19 valem estes limites.
+
+- A fila examina até 512 candidatos por envio e conexão. Mantém nas posições originais
+  os envios obrigatórios, objetos desconhecidos, jogadores, mudanças de dono pendentes
+  após a prioridade contextual, terreno e sólidos. Ignora o esvaziamento final da fila.
+  Reserva a primeira posição livre de cada quatro para espera de pelo menos 500 ms,
+  duas para criaturas próximas (64 m) ou com dano em análise e a quarta para tráfego
+  comum. Filas vazias cedem vagas. A espera mede presença contínua na seleção até a
+  serialização, sem incluir tempo na Steam ou no cliente. Os contadores medem mudanças
+  de posição. O histórico agrega máximos e contagens por janela de até dez segundos.
+- Cada conexão reduz o teto em 1 KiB por amostra Steam com mais de 2 KiB pendentes
+  ou espera superior a 35 ms. Recupera 512 B por amostra. O piso de 6 KiB preserva
+  oportunidades nativas com ao menos 2 KiB livres. Sob pressão retorna à política nativa.
+- Amostras por criatura aparecem apenas ao vivo, até 128 monitoradas e 32 exibidas.
+  Trocas podem passar despercebidas entre leituras. Perfil de mods inclui também
+  FixedUpdate e LateUpdate. Fica desligado por padrão.
+- Com jogadores, a limpeza periódica espera abaixo de 6 GiB. De 6 até 8 GiB aguarda
+  três minutos e uma janela tranquila. Aos 8 GiB o jogo pode limpar imediatamente.
+- Balanceamento experimental desligado. Inclui Neck, Charred_Melee, Charred_Twitcher
+  e Charred_Archer. Exige duas observações de posição estável, nenhum jogador em 12 m
+  e as proteções da v18. O servidor não vê toda a atividade local.
+- A pré-geração manual pode avaliar nove centros de zona ao redor das coordenadas
+  indicadas, um por ciclo de dois segundos, restritos às Ashlands. Pausa com jogadores
+  ou carga e ignora zonas já geradas. O modo de uma zona aceita qualquer bioma.
+  A confirmação é permanente. Não há pedido automático na instalação.
+
+## Controles anteriores
 
 - A telemetria usa SteamGameServerNetworkingSockets. As leituras são do lado
   do servidor. Variação é a média exponencial da diferença absoluta de RTT

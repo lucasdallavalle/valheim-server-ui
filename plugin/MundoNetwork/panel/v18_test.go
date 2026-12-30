@@ -2,6 +2,12 @@ package main
 
 import "testing"
 
+func TestDelivery(t *testing.T) {
+	h := appendPoint([]Point{{At: 60, Delivery: Delivery{2, 1, 3, 500}}}, Point{At: 62, Delivery: Delivery{3, 4, 5, 100}})
+	if len(h) != 1 || h[0].Delivery != (Delivery{5, 5, 8, 500}) {
+		t.Fatal(h)
+	}
+}
 func TestV18(t *testing.T) {
 	a, ok := readTicks("cpu  10 0 0 80 0 0 0 10 9 0")
 	b, _ := readTicks("cpu  20 0 0 150 0 0 0 30 15 0")

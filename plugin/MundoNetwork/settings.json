@@ -1,1 +1,1 @@
-{"revision":1,"observe":true,"cadence":true,"pace":true,"adaptive":true,"priority":true,"cleanup":true,"smartSave":true,"balance":false,"profile":false,"preGenerate":false}
+{"revision":1,"owners":true,"creatureQueue":true,"aging":true,"congestion":true,"ashBatch":false,"observe":true,"cadence":true,"pace":true,"adaptive":true,"priority":true,"cleanup":true,"smartSave":true,"balance":false,"profile":false,"preGenerate":false}

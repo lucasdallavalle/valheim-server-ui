@@ -24,26 +24,46 @@ var client = &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Re
 var lock sync.Mutex
 
 type Settings struct {
-	SmartSave   bool `json:"smartSave"`
-	Profile     bool `json:"profile"`
-	Balance     bool `json:"balance"`
-	PreGenerate bool `json:"preGenerate"`
-	ZoneX       int  `json:"zoneX"`
-	ZoneY       int  `json:"zoneY"`
-	Request     int  `json:"request"`
-	Revision    int  `json:"revision"`
-	Observe     bool `json:"observe"`
-	Cadence     bool `json:"cadence"`
-	Pace        bool `json:"pace"`
-	Adaptive    bool `json:"adaptive"`
-	Priority    bool `json:"priority"`
-	Cleanup     bool `json:"cleanup"`
+	CreatureQueue bool `json:"creatureQueue"`
+	Aging         bool `json:"aging"`
+	Owners        bool `json:"owners"`
+	Congestion    bool `json:"congestion"`
+	AshBatch      bool `json:"ashBatch"`
+	SmartSave     bool `json:"smartSave"`
+	Profile       bool `json:"profile"`
+	Balance       bool `json:"balance"`
+	PreGenerate   bool `json:"preGenerate"`
+	ZoneX         int  `json:"zoneX"`
+	ZoneY         int  `json:"zoneY"`
+	Request       int  `json:"request"`
+	Revision      int  `json:"revision"`
+	Observe       bool `json:"observe"`
+	Cadence       bool `json:"cadence"`
+	Pace          bool `json:"pace"`
+	Adaptive      bool `json:"adaptive"`
+	Priority      bool `json:"priority"`
+	Cleanup       bool `json:"cleanup"`
 }
 type Link struct {
 	Ping  *int     `json:"ping"`
 	Delay *float64 `json:"delay"`
 }
+type Delivery struct {
+	Moved   int     `json:"moved,omitempty"`
+	Aged    int     `json:"aged,omitempty"`
+	Limited int     `json:"limited,omitempty"`
+	WaitMs  float64 `json:"waitMs,omitempty"`
+}
+
+func (d *Delivery) add(r Delivery) {
+	d.Moved += r.Moved
+	d.Aged += r.Aged
+	d.Limited += r.Limited
+	d.WaitMs = max(d.WaitMs, r.WaitMs)
+}
+
 type Point struct {
+	Delivery
 	CPU      *float64 `json:"cpu,omitempty"`
 	Hits     int      `json:"hits,omitempty"`
 	Changes  int      `json:"changes,omitempty"`
@@ -114,6 +134,7 @@ func collect() {
 			Active   bool
 			Settings Settings
 			Rows     []struct {
+				Delivery                           Delivery
 				Queue, QueuePeak, Blocked, Backlog int
 				Gap                                float64
 				Steam                              *Link
@@ -128,6 +149,7 @@ func collect() {
 		for _, r := range row.Rows {
 			p.Queue = max(p.Queue, r.Queue, r.QueuePeak)
 			p.Blocked += r.Blocked
+			p.Delivery.add(r.Delivery)
 			p.Gap = max(p.Gap, r.Gap)
 			p.Backlog = max(p.Backlog, r.Backlog)
 			if s := r.Steam; s != nil {
@@ -202,7 +224,7 @@ func state(w http.ResponseWriter, r *http.Request) {
 		var desired Settings
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		dec.DisallowUnknownFields()
-		if dec.Decode(&desired) != nil || dec.Decode(new(any)) != io.EOF || (!desired.Observe && (desired.Pace || desired.Adaptive || desired.Cleanup || desired.Priority || desired.Cadence || desired.SmartSave || desired.Profile || desired.Balance || desired.PreGenerate)) {
+		if dec.Decode(&desired) != nil || dec.Decode(new(any)) != io.EOF || (desired.AshBatch && !desired.PreGenerate) || (!desired.Observe && (desired.CreatureQueue || desired.Aging || desired.Owners || desired.Congestion || desired.Pace || desired.Adaptive || desired.Cleanup || desired.Priority || desired.Cadence || desired.SmartSave || desired.Profile || desired.Balance || desired.PreGenerate)) {
 			w.WriteHeader(400)
 			return
 		}

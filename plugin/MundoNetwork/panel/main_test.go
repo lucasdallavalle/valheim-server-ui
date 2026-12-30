@@ -51,15 +51,21 @@ func TestDashboard(t *testing.T) {
 	}
 	path := "/mundo-network/state"
 	ok := "https://test"
-	body := `{"revision":1,"observe":true,"pace":true,"priority":true,"adaptive":true,"cleanup":true,"cadence":true}`
+	body := `{"revision":1,"observe":true,"owners":true,"creatureQueue":true,"congestion":true,"aging":true,"pace":true,"priority":true,"adaptive":true,"cleanup":true,"cadence":true}`
 	check("", "", "GET", path, "", 401)
 	check("viewer", ok, "PUT", path, body, 403)
 	check("operator", ok, "PUT", path, body, 403)
 	check("admin", "https://evil", "PUT", path, body, 403)
 	check("admin", ok, "PUT", path, `{"revision":1,"cleanup":true}`, 400)
 	check("admin", ok, "PUT", path, `{"revision":1,"observe":true,"preGenerate":true,"zoneX":151}`, 400)
- check("admin", ok, "PUT", path, `{"revision":1,"balance":true}`, 400)
- check("admin", ok, "PUT", path, body, 200)
+	check("admin", ok, "PUT", path, `{"revision":1,"balance":true}`, 400)
+	check("admin", ok, "PUT", path, `{"revision":1,"owners":true}`, 400)
+	check("admin", ok, "PUT", path, `{"revision":1,"observe":true,"ashBatch":true}`, 400)
+	check("admin", ok, "PUT", path, body, 200)
+	if !strings.Contains(check("viewer", ok, "GET", path, "", 200), `"creatureQueue":true`) {
+		t.Fatal("scheduler")
+	}
+
 	check("admin", ok, "PUT", path, body, 409)
 	if !strings.Contains(check("viewer", ok, "GET", path, "", 200), `"revision":2`) {
 		t.Fatal("not saved")

@@ -3,6 +3,7 @@ using System;
 namespace MundoNetwork {
     public class Settings {
         public int revision;
+        public bool creatureQueue, aging, congestion, owners, ashBatch;
         public bool observe, cadence, pace, adaptive, priority, cleanup, smartSave, profile, balance, preGenerate;
         public int zoneX,zoneY,request;
     }
@@ -13,6 +14,18 @@ namespace MundoNetwork {
         }
         public static bool Reassign(bool enabled,int source,int dest,float meters){
             return enabled && source-dest>=5 && meters<25;
+        }
+        // Preserve native send opportunities even if the queue has almost filled the budget.
+        public static int Cap(int previous, bool congested) {
+            return congested ? Math.Max(6144,previous-1024) : Math.Min(14336,previous+512);
+        }
+        public static int Lane(int index,int urgent,int old,int normal) {
+            if(old>0 && index%4==0)return 1;
+            if(normal>0 && index%4==3)return 2;
+            return urgent>0?0:old>0?1:2;
+        }
+        public static bool HoldCleanup(bool enabled,int peers,float age,long mb,bool busy) {
+            return enabled && peers>0 && mb>0 && mb<8192 && (mb<6144 || busy || age<180);
         }
         public const int Native = 10240;
         public static bool LinkPressure(bool sampled, double? delay, int? pending, double? quality, double? remote) {

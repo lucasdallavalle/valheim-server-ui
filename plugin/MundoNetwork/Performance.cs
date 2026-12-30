@@ -121,10 +121,12 @@ public sealed partial class Network {
         foreach(var plugin in Chainloader.PluginInfos.Values){
             var obj=plugin.Instance;
             if(!obj||obj==this)continue;
-            var m=obj.GetType().GetMethod("Update", BindingFlags.DeclaredOnly|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance,null,Type.EmptyTypes,null);
+            foreach(string phase in new[]{"Update","FixedUpdate","LateUpdate"}){
+            var m=obj.GetType().GetMethod(phase, BindingFlags.DeclaredOnly|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance,null,Type.EmptyTypes,null);
             if(m==null||m.ReturnType!=typeof(void)||labels.ContainsKey(m)||m.GetMethodBody()==null)continue;
-            try{labels[m]=plugin.Metadata.Name;harmony.Patch(m,prefix:Method("ModStart"),postfix:Method("ModEnd"));}
+            try{labels[m]=plugin.Metadata.Name+" · "+phase;harmony.Patch(m,prefix:Method("ModStart"),postfix:Method("ModEnd"));}
             catch(Exception){labels.Remove(m);}
+            }
         }
     }
     static void ModStart(out long __state){__state=active && cfg.profile ? Stamp():0;}
@@ -134,9 +136,15 @@ public sealed partial class Network {
         modMs+=ms;
         if(ms>modPeak){modPeak=ms;modSample=labels[__originalMethod];}
     }
+    static ZDOID idle;
+    static Vector3 idlePos;
+    static float idleTime;
     static void ConsiderTransfer(ZDO z,ZNetPeer source,int count){
-        if(!cfg.balance||Busy()||NowF-lastBalance<30||count<6||z.GetPrefab()!="Neck".GetStableHashCode()||
-           z.GetBool("tamed")||z.GetBool("alerted")||z.GetFloat("health",-1)!=-1||hits.ContainsKey(z.m_uid))return;
+        if(!cfg.balance||Busy()||NowF-lastBalance<30||count<6||!Eligible(z))return;
+        if(idle!=z.m_uid || NowF-idleTime>12 || (idlePos-z.GetPosition()).sqrMagnitude>.25f){
+            idle=z.m_uid;idlePos=z.GetPosition();idleTime=NowF;return;
+        }
+        if(NowF-idleTime<5 || ZNet.instance.GetPeers().Any(p=>(p.GetRefPos()-idlePos).sqrMagnitude<144))return;
         foreach(var pair in stats){
             var t=pair.Key;var s=pair.Value;
             if(t==source||!t.IsReady()||!s.valid||s.restricted||NowF-s.counted>6||NowF-s.lastSample>2||s.queue>2048)continue;
@@ -146,20 +154,36 @@ public sealed partial class Network {
             lastBalance=NowF;z.SetOwner(t.m_uid);transfers++;break;
         }
     }
-    int ranRevision=-1,tries;
+    int ranRevision=-1,tries,job,cursor,generated;
+    void Advance(bool made,string message){
+        tries=0;
+        if(made)generated++;
+        cursor++;
+        lab=cfg.ashBatch ? cursor+"/9 · "+generated+" geradas · "+message : message;
+        if(cursor>=(cfg.ashBatch?9:1)){
+            ranRevision=cfg.request;
+            File.WriteAllText(Root+"zone-"+cfg.request+".done",lab);
+        }
+    }
     void PreGenerate(){
         if(!cfg.preGenerate||cfg.request<=0||File.Exists(Root+"zone-"+cfg.request+".done")||cfg.request==ranRevision||Busy()||ZNet.instance.GetPeers().Count!=0||Memory()>6144)return;
         if(Math.Abs(cfg.zoneX)>150||Math.Abs(cfg.zoneY)>150||cfg.zoneX*cfg.zoneX+cfg.zoneY*cfg.zoneY>22500)return;
         var zs=ZoneSystem.instance;if(!zs)return;
-        var id=new Vector2s(cfg.zoneX,cfg.zoneY);
-        if(zs.IsZoneLoaded(id))return;
+        if(job!=cfg.request){job=cfg.request;cursor=tries=generated=0;}
+        int x=cfg.zoneX,y=cfg.zoneY;
+        if(cfg.ashBatch){x+=cursor%3-1;y+=cursor/3-1;}
+        var id=new Vector2s(x,y);
+        if(cfg.ashBatch && (x*x+y*y>22500 || WorldGenerator.instance.GetBiome(ZoneSystem.GetZonePos(id))!=Heightmap.Biome.AshLands)){
+            Advance(false,"fora das Ashlands");return;
+        }
+        if(zs.IsZoneLoaded(id)){Advance(false,"zona carregada");return;}
         if((bool)AccessTools.Method(typeof(ZoneSystem),"IsZoneGenerated").Invoke(zs,new object[]{id})){
-            lab="zona já gerada";ranRevision=cfg.request;return;
+            Advance(false,"zona já gerada");return;
         }
         lab="aguardando terreno";
         if((bool)AccessTools.Method(typeof(ZoneSystem),"SpawnZone").Invoke(zs,new object[]{id,ZoneSystem.SpawnMode.Ghost,null})){
-            ranRevision=cfg.request;lab="zona gerada";File.WriteAllText(Root+"zone-"+cfg.request+".done",lab);tries=0;
-        }else if(++tries>=10){lab="tempo esgotado";ranRevision=cfg.request;tries=0;}
+            Advance(true,"zona gerada");
+        }else if(++tries>=10){Advance(false,"tempo esgotado");}
     }
 }
 }

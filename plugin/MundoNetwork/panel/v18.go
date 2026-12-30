@@ -62,6 +62,7 @@ func appendPoint(h []Point, p Point) []Point {
 		a := &h[len(h)-1]
 		if p.At/10 == a.At/10 && p.Revision == a.Revision && p.Players == a.Players {
 			a.At = p.At
+			a.Delivery.add(p.Delivery)
 			a.Peak = max(a.Peak, p.Peak)
 			a.Blocked += p.Blocked
 			a.Queue = max(a.Queue, p.Queue)

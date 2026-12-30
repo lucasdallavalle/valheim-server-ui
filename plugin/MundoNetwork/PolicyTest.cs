@@ -3,6 +3,21 @@ using MundoNetwork;
 class Tests {
     static void Check(bool v) { if(!v) throw new Exception("policy failed"); }
     public static void Main() {
+        for(int a=0;a<18;a++)for(int b=0;b<18;b++)for(int c=0;c<18;c++){
+            int[] left={a,b,c};
+            for(int i=0;i<a+b+c;i++){
+                int lane=Policy.Lane(i,left[0],left[1],left[2]);
+                if(i%4==0 && left[1]>0)Check(lane==1);
+                if(i%4==3 && left[2]>0)Check(lane==2);
+                Check(--left[lane]>=0);
+            }
+            Check(left[0]+left[1]+left[2]==0);
+        }
+        Check(Policy.Cap(6144,true)==6144 && Policy.Cap(6144,false)==6656);
+        Check(Policy.Cap(14336,false)==14336);
+        Check(Policy.HoldCleanup(true,2,600,3000,true));
+        Check(!Policy.HoldCleanup(true,2,600,8192,true));
+        Check(Policy.HoldCleanup(true,2,600,3000,false) && !Policy.HoldCleanup(true,2,600,6500,false));
         Check(Policy.HoldSave(true,true,44.9f) && !Policy.HoldSave(true,true,45));
         Check(!Policy.HoldSave(false,true,1) && !Policy.HoldSave(true,false,1));
         Check(!Policy.Reassign(false,12,1,10) && !Policy.Reassign(true,5,4,10));
