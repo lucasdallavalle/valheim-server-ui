@@ -13,8 +13,8 @@ using UnityEngine;
 using Peer = ZDOMan.ZDOPeer;
 
 namespace MundoNetwork {
-[BepInPlugin("local.mundonetwork.server","MundoNetwork","1.0.1")]
-public sealed class Network : BaseUnityPlugin {
+[BepInPlugin("local.mundonetwork.server","MundoNetwork","1.1.0")]
+public sealed partial class Network : BaseUnityPlugin {
     const string Build="2bfd70a8-21e9-4fd5-899c-1519ab82ec2f";
     const string Root="/var/lib/valheim/instances/lab-vanilla/network/";
     [ThreadStatic] static Stats sampling;
@@ -32,12 +32,15 @@ public sealed class Network : BaseUnityPlugin {
     sealed class Stats {
         internal float counted=-5;
         internal int before,planned;
+        public int animals,areaObjects;
+        public string sector;
         public int attempts,batches,blocked,candidates,ownedNearby,backlog,queue,budget=Policy.Native;
         public int? ping,pending,flight,rate,send,receive;
         public double? delay,quality,remote,jitter;
         public float gap;
         internal float previous,lastSample=-1;
         internal int? lastPing;
+        internal float cooldown;
         internal int allowance=Policy.Native;
         internal bool valid,restricted;
         internal int queuePeak;
@@ -71,7 +74,8 @@ public sealed class Network : BaseUnityPlugin {
             Hook("CreateSyncList",null,"Prioritize",null);
             harmony.Patch(AccessTools.Method(typeof(Game),"CollectResourcesCheckPeriodic"),prefix:Method("Periodic"));
             harmony.Patch(AccessTools.Method(typeof(Game),"CollectResources"),postfix:Method("Collected"));
-            Logger.LogInfo("Hooks ready for dedicated 1.0.32");
+            Install18();
+            Logger.LogInfo("v18 Hooks ready for dedicated 1.0.32");
         } catch(Exception e){harmony.UnpatchSelf();harmony=null;Logger.LogError(e);}
     }
     static HarmonyMethod Method(string name){return name==null?null:new HarmonyMethod(typeof(Network),name);}
@@ -129,7 +133,8 @@ public sealed class Network : BaseUnityPlugin {
         finally {sampling=null;}
         s.queuePeak=Math.Max(s.queuePeak,s.queue);
         s.restricted=Policy.LinkPressure(s.valid,s.delay,s.pending,s.quality,s.remote);
-        s.budget=cfg.adaptive && !pressure && !s.restricted && s.valid?s.allowance:Policy.Native;
+        if(s.restricted)s.cooldown=now+1;
+        s.budget=cfg.adaptive && !pressure && now>=s.cooldown && s.valid?s.allowance:Policy.Native;
         if(s.queue>s.budget-2048)s.blocked++;
         return s.queue;
     }
@@ -188,7 +193,17 @@ public sealed class Network : BaseUnityPlugin {
             s.candidates=Math.Max(s.candidates,toSync.Count);
             if(Time.realtimeSinceStartup-s.counted>=5){
                 int count=0;
-                foreach(var obj in ___m_tempSectorObjects)if(obj.GetOwner()==peer.m_peer.m_uid)count++;
+                int animals=0;
+                ZDO candidate=null;
+                foreach(var obj in ___m_tempSectorObjects){
+                    if(obj.GetOwner()!=peer.m_peer.m_uid)continue;
+                    count++;
+                    if(Creature(obj)){animals++;if(cfg.balance && obj.GetPrefab()=="Neck".GetStableHashCode())candidate=obj;}
+                }
+                s.animals=animals;s.areaObjects=___m_tempSectorObjects.Count;
+                var sector=ZoneSystem.GetZone(peer.m_peer.GetRefPos());
+                s.sector=sector.x+","+sector.y;
+                if(candidate!=null)ConsiderTransfer(candidate,peer.m_peer,animals);
                 s.ownedNearby=count;
                 s.counted=Time.realtimeSinceStartup;
             }
@@ -204,7 +219,8 @@ public sealed class Network : BaseUnityPlugin {
                 if(!peer.m_zdos.TryGetValue(a.m_uid,out x) || !peer.m_zdos.TryGetValue(b.m_uid,out y))continue;
                 if(Time.time-x.m_syncTime>=.75f || a.OwnerRevision>x.m_ownerRevision)continue;
                 bool near=a.Type==ZDO.ObjectType.Prioritized && (a.GetPosition()-pos).sqrMagnitude>1024;
-                if(!Policy.Promote(near,b.OwnerRevision>y.m_ownerRevision,Time.time-y.m_syncTime,(b.GetPosition()-pos).sqrMagnitude))continue;
+                if(hits.ContainsKey(a.m_uid))continue;
+                if(!hits.ContainsKey(b.m_uid) && !Policy.Promote(near,b.OwnerRevision>y.m_ownerRevision,Time.time-y.m_syncTime,(b.GetPosition()-pos).sqrMagnitude))continue;
                 toSync[i-1]=b;toSync[i]=a;promoted++;i++;
             }
         }catch(Exception e){Fail(e);}
@@ -215,7 +231,9 @@ public sealed class Network : BaseUnityPlugin {
     static bool Periodic(DateTime ___m_lastCollectResources){
         if(!active || !cfg.cleanup || (DateTime.Now-___m_lastCollectResources).TotalSeconds<=3599)return true;
         try{
-            if(!Policy.Defer(true,ZNet.instance.GetPeers().Count,0,Memory()))return true;
+            float age=deferred<0?0:Time.realtimeSinceStartup-deferred;
+            if(!Policy.Defer(true,ZNet.instance.GetPeers().Count,age,Memory()))return true;
+            if(age>=180 && !Busy() && !stats.Values.Any(s=>s.restricted||s.queue>2048))return true;
             if(deferred<0)deferred=Time.realtimeSinceStartup;
             return false;
         }catch(Exception e){Fail(e);return true;}
@@ -230,6 +248,7 @@ public sealed class Network : BaseUnityPlugin {
         float ms=Time.unscaledDeltaTime*1000;
         peak=Math.Max(peak,ms);
         if(now<watchUntil)cleanPeak=Math.Max(cleanPeak,ms);
+        if(hits.Count>0){try{SampleDamage(now);}catch(Exception){hits.Clear();}}
         if(now<next)return;
         next=now+2;
         var net=ZNet.instance;
@@ -243,8 +262,11 @@ public sealed class Network : BaseUnityPlugin {
             }
             active=fault=="" && cfg.observe;
             var peers=net.GetPeers();
+            backup=Directory.Exists("/sys/fs/cgroup/system.slice/infra-vps-valheim-native-backup.service");
+            if(active && cfg.profile)Profile();
+            if(active && cfg.preGenerate)PreGenerate();
             long memory=Memory();
-            if(deferred>=0 && !Policy.Defer(active && cfg.cleanup,peers.Count,now-deferred,memory))
+            if(deferred>=0 && (!Policy.Defer(active && cfg.cleanup,peers.Count,now-deferred,memory)||(now-deferred>=180 && !Busy() && !stats.Values.Any(s=>s.restricted||s.queue>2048))))
                 Game.instance.CollectResourcesCheckPeriodic();
             foreach(var p in stats.Keys.ToArray())if(!peers.Contains(p))stats.Remove(p);
             var rows=new List<object>();
@@ -254,11 +276,11 @@ public sealed class Network : BaseUnityPlugin {
                 var s=Entry(p);
                 if(now-s.lastSample>2){s.valid=false;s.source="stale";s.allowance=Policy.Native;}
                 rows.Add(new {name=p.m_playerName,steam=s.valid?new{s.ping,s.pending,s.flight,s.delay,s.quality,s.remote,s.send,s.receive,s.rate,s.jitter}:null,
-                    s.source,s.restricted,s.ownedNearby,s.backlog,s.queue,s.queuePeak,s.budget,s.blocked,s.candidates,s.batches,s.attempts,s.gap});
+                    s.animals,s.areaObjects,s.sector,s.source,s.restricted,s.ownedNearby,s.backlog,s.queue,s.queuePeak,s.budget,s.blocked,s.candidates,s.batches,s.attempts,s.gap});
                 s.queuePeak=s.backlog=s.attempts=s.batches=s.blocked=s.candidates=0;s.gap=0;
             }
             else stats.Clear();
-            var snapshot=new {at=Now,settings=cfg,active,fault,pressure,window=now-start,peak,memory,rows,
+            var snapshot=new {v18=Report18(now),at=Now,settings=cfg,active,fault,pressure,window=now-start,peak,memory,rows,
                 paced,promoted,cleanups,lastClean,cleanPeak,deferred=deferred<0?-1:now-deferred};
             if(Interlocked.CompareExchange(ref busy,1,0)==0){
                 ThreadPool.QueueUserWorkItem(delegate {

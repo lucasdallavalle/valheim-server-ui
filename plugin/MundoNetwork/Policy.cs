@@ -3,10 +3,17 @@ using System;
 namespace MundoNetwork {
     public class Settings {
         public int revision;
-        public bool observe, cadence, pace, adaptive, priority, cleanup;
+        public bool observe, cadence, pace, adaptive, priority, cleanup, smartSave, profile, balance, preGenerate;
+        public int zoneX,zoneY,request;
     }
 
     public static class Policy {
+        public static bool HoldSave(bool enabled,bool busy,float elapsed){
+            return enabled && busy && elapsed>=0 && elapsed<45;
+        }
+        public static bool Reassign(bool enabled,int source,int dest,float meters){
+            return enabled && source-dest>=5 && meters<25;
+        }
         public const int Native = 10240;
         public static bool LinkPressure(bool sampled, double? delay, int? pending, double? quality, double? remote) {
             return sampled && (delay>35 || pending>8192 || quality<95 || remote<95);

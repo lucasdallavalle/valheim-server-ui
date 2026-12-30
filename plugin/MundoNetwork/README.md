@@ -33,8 +33,8 @@ pendente quando o mundo estiver parado ou o plugin não confirmar a aplicação.
   objetos forçados, ainda desconhecidos e esperas de pelo menos 750 ms.
   Não altera a propriedade dos objetos nem a ordem dos RPCs de combate.
 - Limpeza adia apenas a verificação periódica com jogadores conectados.
-  Ao esvaziar, atingir 8 GiB residentes, desativar a função ou transcorrerem
-  cinco minutos, repete a verificação nativa na próxima leitura. Outras
+  Após três minutos, procura uma janela sem combate, pressão, save ou backup.
+  Libera em cinco minutos, ao esvaziar, desativar ou atingir 8 GiB. Outras
   limpezas permanecem nativas. O pico medido nos 15 segundos seguintes
   inclui outras atividades e não indica sozinho o tempo bloqueado.
 
@@ -82,9 +82,8 @@ Comparar períodos da mesma duração, com jogadores e atividades equivalentes.
 Começar com telemetria e frequência, habilitar uma mudança de cada vez.
 Verificar coleta simultânea, transferências de baú, combate, parry, portal
 e desconexão. Interromper a experiência se houver duplicação, perda,
-dessincronização ou aumento persistente do atraso. O histórico mantém até
-900 amostras agregadas de cerca de dois segundos, sem nomes, com gravação
-periódica e janela visível de 30 minutos. P95 e P99 usam os piores valores
+dessincronização ou aumento persistente do atraso. O histórico mantém 24 horas, com máximas e contagens por janelas de 10 s,
+separadas por revisão e número de jogadores. Gravação a cada 120 s. P95 e P99 usam os piores valores
 por amostra com jogadores na revisão selecionada. São métricas de transporte,
 não de latência de combate. Medir também os tempos das ações na partida.
 
@@ -94,3 +93,46 @@ revisão maior. Para remover a extensão, retirar a rota dinâmica, desativar
 network-panel, retirar a DLL do diretório de plugins e reiniciar o jogo
 quando vazio. As configurações e o histórico ficam fora do Git. O repositório
 contém os valores iniciais e o código, sem cookies, tokens ou dados do mundo.
+
+## v18 · Servidor dedicado 1.0.32 e MundoNetwork 1.1.0
+
+A extensão permanece no servidor. O painel administrativo usa a mesma sessão
+e proteção de origem. O instalador deve preservar as configurações anteriores,
+incrementar revision e habilitar smartSave para usar o adiamento limitado.
+O jogo continua decidindo quando e como persistir um mundo. O adiamento de
+até 45 s vale apenas para Game.UpdateSaving. O perfil de backup nativo é
+detectado pelo cgroup da unidade systemd. Gravações manuais, de sono e
+encerramento continuam nativas. Em horários de carga, o orçamento ampliado
+fica suspenso por um segundo adicional após pressão na conexão.
+
+CPU steal é medido pelo crescimento dos primeiros oito campos de /proc/stat.
+Um pico descreve uma janela, sem atribuir causalidade a uma VM vizinha.
+O custo de SaveWorld inclui preparação e possíveis esperas síncronas.
+SaveWorldThread é cronometrado separadamente e pode se sobrepor ao primeiro.
+A zona exibida é a SpawnZone mais demorada entre as concluídas no período.
+O perfil opcional mede somente Update declarado diretamente por plugins
+BepInEx compatíveis. Desligue-o após o diagnóstico. Os hooks instalados
+param de coletar e permanecem até reiniciar.
+
+O tempo de RPC inclui somente processamento no servidor. Para estimar o
+atraso até observar uma redução de vida, a v18 acompanha até 128 criaturas
+por até 5 s. Sobreposição, troca de dono, desaparecimento e expiração são
+contabilizados separadamente. Vida ausente usa a primeira gravação explícita
+como aproximação. Não há acesso aos golpes inteiramente locais.
+Compare as mesmas rotas e equipamentos com os controles de transporte
+desligados e depois ligados, mantendo telemetria e frequência. Registre
+duas sessões com dois jogadores alternando quem chega primeiro.
+
+### Experimentos desativados por padrão
+
+- Balanceamento limitado a Neck selvagem sem saúde alterada registrada, sem
+  alerta registrado, fora da janela de combate observada. Intervalo mínimo de
+  30 s. Um candidato precisa estar a menos de 25 m, ser mais próximo e ter
+  pelo menos cinco criaturas a menos. Não cobre chefes ou jogadores.
+- A pré-geração usa o modo Ghost do jogo em uma única zona, sem jogadores,
+  a pedido explícito de administrador. Use uma cópia restaurável. Uma zona
+  já gerada é ignorada. Cancelar o pedido antes da execução salvando outra
+  configuração. Remover a DLL não desfaz terreno persistido.
+- Reversão de versão exige parar o jogo com save e o serviço network-panel,
+  restaurar ambos os binários e os JSON anteriores e iniciar os serviços.
+  Manter o mundo mais recente salvo. Não sobrescrever progresso com backups.

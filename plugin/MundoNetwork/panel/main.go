@@ -24,19 +24,35 @@ var client = &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Re
 var lock sync.Mutex
 
 type Settings struct {
-	Revision int  `json:"revision"`
-	Observe  bool `json:"observe"`
-	Cadence  bool `json:"cadence"`
-	Pace     bool `json:"pace"`
-	Adaptive bool `json:"adaptive"`
-	Priority bool `json:"priority"`
-	Cleanup  bool `json:"cleanup"`
+	SmartSave   bool `json:"smartSave"`
+	Profile     bool `json:"profile"`
+	Balance     bool `json:"balance"`
+	PreGenerate bool `json:"preGenerate"`
+	ZoneX       int  `json:"zoneX"`
+	ZoneY       int  `json:"zoneY"`
+	Request     int  `json:"request"`
+	Revision    int  `json:"revision"`
+	Observe     bool `json:"observe"`
+	Cadence     bool `json:"cadence"`
+	Pace        bool `json:"pace"`
+	Adaptive    bool `json:"adaptive"`
+	Priority    bool `json:"priority"`
+	Cleanup     bool `json:"cleanup"`
 }
 type Link struct {
 	Ping  *int     `json:"ping"`
 	Delay *float64 `json:"delay"`
 }
 type Point struct {
+	CPU      *float64 `json:"cpu,omitempty"`
+	Hits     int      `json:"hits,omitempty"`
+	Changes  int      `json:"changes,omitempty"`
+	Delay    float64  `json:"delay,omitempty"`
+	Save     float64  `json:"save,omitempty"`
+	Zone     string   `json:"zone,omitempty"`
+	ZoneMS   float64  `json:"zoneMs,omitempty"`
+	Mod      string   `json:"mod,omitempty"`
+	ModPeak  float64  `json:"modPeak,omitempty"`
 	Ping     *int     `json:"ping,omitempty"`
 	Wait     *float64 `json:"wait,omitempty"`
 	Gap      float64  `json:"gap,omitempty"`
@@ -88,6 +104,11 @@ func collect() {
 	}
 	for range time.Tick(2 * time.Second) {
 		var row struct {
+			V18 struct {
+				Seen, Changes                 int
+				HpMs, SaveMs, ZoneMs, ModPeak float64
+				Zone, Mods                    string
+			}
 			At       int64
 			Peak     float64
 			Active   bool
@@ -102,7 +123,8 @@ func collect() {
 			continue
 		}
 		last = row.At
-		p := Point{At: row.At, Peak: row.Peak, Players: len(row.Rows), Revision: row.Settings.Revision}
+		v := row.V18
+		p := Point{CPU: sampleCPU(), Hits: v.Seen, Changes: v.Changes, Delay: v.HpMs, Save: v.SaveMs, Zone: v.Zone, ZoneMS: v.ZoneMs, Mod: v.Mods, ModPeak: v.ModPeak, At: row.At, Peak: row.Peak, Players: len(row.Rows), Revision: row.Settings.Revision}
 		for _, r := range row.Rows {
 			p.Queue = max(p.Queue, r.Queue, r.QueuePeak)
 			p.Blocked += r.Blocked
@@ -118,11 +140,8 @@ func collect() {
 			}
 		}
 		lock.Lock()
-		history = append(history, p)
-		if len(history) > 900 {
-			history = history[len(history)-900:]
-		}
-		if last-checkpoint >= 30 {
+		history = appendPoint(history, p)
+		if last-checkpoint >= 120 {
 			checkpoint = last
 			if e := save("history", history); e != nil {
 				log.Print(e)
@@ -183,13 +202,22 @@ func state(w http.ResponseWriter, r *http.Request) {
 		var desired Settings
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		dec.DisallowUnknownFields()
-		if dec.Decode(&desired) != nil || dec.Decode(new(any)) != io.EOF || (!desired.Observe && (desired.Pace || desired.Adaptive || desired.Cleanup || desired.Priority || desired.Cadence)) {
+		if dec.Decode(&desired) != nil || dec.Decode(new(any)) != io.EOF || (!desired.Observe && (desired.Pace || desired.Adaptive || desired.Cleanup || desired.Priority || desired.Cadence || desired.SmartSave || desired.Profile || desired.Balance || desired.PreGenerate)) {
 			w.WriteHeader(400)
 			return
 		}
 		if saved.Revision != desired.Revision {
 			w.WriteHeader(409)
 			return
+		}
+		// Explicit, one-shot request only. Regular saves cannot trigger generation.
+		desired.Request = saved.Request
+		if desired.PreGenerate {
+			if desired.ZoneX < -150 || desired.ZoneX > 150 || desired.ZoneY < -150 || desired.ZoneY > 150 || desired.ZoneX*desired.ZoneX+desired.ZoneY*desired.ZoneY > 22500 {
+				w.WriteHeader(400)
+				return
+			}
+			desired.Request = desired.Revision + 1
 		}
 		desired.Revision++
 		if save("settings", desired) != nil {
@@ -210,6 +238,9 @@ func state(w http.ResponseWriter, r *http.Request) {
 	start := 0
 	if r.URL.Query().Get("history") != "1" {
 		start = max(0, len(history)-2)
+	}
+	for start < len(history) && history[start].At <= time.Now().Unix()-86400 {
+		start++
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"admin": role == "admin", "saved": saved, "live": live, "history": history[start:], "now": time.Now().Unix()})

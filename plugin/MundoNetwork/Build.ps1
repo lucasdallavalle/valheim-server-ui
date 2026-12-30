@@ -25,7 +25,7 @@ if($LASTEXITCODE){throw 'test compilation'}
 & "$w\PolicyTests.exe"
 if($LASTEXITCODE){throw 'policy tests'}
 $refs=@("mscorlib","System","System.Core","netstandard","assembly_valheim","assembly_utils","UnityEngine","UnityEngine.CoreModule","SoftReferenceableAssets","com.rlabrecque.steamworks.net","Newtonsoft.Json")|ForEach-Object {"/r:$m\$_.dll"}
-& $csc /nologo /target:library /nostdlib /noconfig /optimize+ /out:$w\MundoNetwork.dll @refs "/r:$corePath\BepInEx.dll" "/r:$corePath\0Harmony.dll" "$w\WorldNetwork.cs" Policy.cs MundoNetwork.cs
+& $csc /nologo /target:library /nostdlib /noconfig /optimize+ /out:$w\MundoNetwork.dll @refs "/r:$corePath\BepInEx.dll" "/r:$corePath\0Harmony.dll" "$w\WorldNetwork.cs" Policy.cs MundoNetwork.cs Performance.cs
 if($LASTEXITCODE){throw "build failed"}
  Set-Location panel
  & $Go test .
