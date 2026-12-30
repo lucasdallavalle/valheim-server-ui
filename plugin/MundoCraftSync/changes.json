@@ -1,0 +1,1414 @@
+{
+ "CarapaceKnife-poison": [
+  "18",
+  "28"
+ ],
+ "CarapaceKnife-lightning": [
+  "18",
+  "0"
+ ],
+ "CarapaceKnife-pierce": [
+  "34",
+  "38"
+ ],
+ "CarapaceKnife-pierce_per_level": [
+  "1",
+  "2"
+ ],
+ "CarapaceKnife-poison_per_level": [
+  "3",
+  "2"
+ ],
+ "CarapaceKnife-lightning_per_level": [
+  "3",
+  "0"
+ ],
+ "CarapaceSword-poison": [
+  "25",
+  "23"
+ ],
+ "CarapaceSword-lightning": [
+  "30",
+  "27"
+ ],
+ "CarapaceSword-slash": [
+  "95",
+  "85"
+ ],
+ "CarapaceSword-poison_per_level": [
+  "5",
+  "3"
+ ],
+ "CarapaceSword-lightning_per_level": [
+  "5",
+  "3"
+ ],
+ "CarapaceSword-slash_per_level": [
+  "6",
+  "2"
+ ],
+ "DualCarapaceSword-poison": [
+  "25",
+  "22"
+ ],
+ "DualCarapaceSword-lightning": [
+  "30",
+  "26"
+ ],
+ "DualCarapaceSword-slash": [
+  "95",
+  "82"
+ ],
+ "DualCarapaceSword-poison_per_level": [
+  "5",
+  "3"
+ ],
+ "DualCarapaceSword-lightning_per_level": [
+  "5",
+  "3"
+ ],
+ "DualCarapaceSword-slash_per_level": [
+  "6",
+  "2"
+ ],
+ "PincerGreatsword-poison": [
+  "25",
+  "23"
+ ],
+ "PincerGreatsword-lightning": [
+  "30",
+  "28"
+ ],
+ "PincerGreatsword-slash": [
+  "125",
+  "114"
+ ],
+ "PincerGreatsword-poison_per_level": [
+  "5",
+  "3"
+ ],
+ "PincerGreatsword-lightning_per_level": [
+  "5",
+  "3"
+ ],
+ "PincerGreatsword-slash_per_level": [
+  "6",
+  "4"
+ ],
+ "PincerGreatbow-poison": [
+  "25",
+  "21"
+ ],
+ "PincerGreatbow-lightning": [
+  "30",
+  "25"
+ ],
+ "PincerGreatbow-pierce": [
+  "72",
+  "59"
+ ],
+ "PincerGreatbow-pierce_per_level": [
+  "3",
+  "2"
+ ],
+ "PincerGreatbow-poison_per_level": [
+  "5",
+  "3"
+ ],
+ "PincerGreatbow-lightning_per_level": [
+  "5",
+  "2"
+ ],
+ "AntlerSword-slash_per_level": [
+  "2",
+  "1"
+ ],
+ "AntlerSword-blunt_per_level": [
+  "4",
+  "2"
+ ],
+ "AntlerSword-lightning_per_level": [
+  "5",
+  "3"
+ ],
+ "DualAntlerSword-slash_per_level": [
+  "2",
+  "1"
+ ],
+ "DualAntlerSword-blunt_per_level": [
+  "4",
+  "2"
+ ],
+ "DualAntlerSword-lightning_per_level": [
+  "5",
+  "3"
+ ],
+ "VineMace-spirit": [
+  "20",
+  "17"
+ ],
+ "VineMace-blunt": [
+  "35",
+  "31"
+ ],
+ "DualVineMace-spirit": [
+  "20",
+  "17"
+ ],
+ "DualVineMace-blunt": [
+  "35",
+  "31"
+ ],
+ "BonerotSword-poison": [
+  "20",
+  "18"
+ ],
+ "BonerotSword-slash": [
+  "65",
+  "57"
+ ],
+ "DualBonerotSword-poison": [
+  "20",
+  "18"
+ ],
+ "DualBonerotSword-slash": [
+  "65",
+  "57"
+ ],
+ "BonerotAxe-poison": [
+  "30",
+  "26"
+ ],
+ "BonerotAxe-slash": [
+  "70",
+  "59"
+ ],
+ "Bonerotdualaxes-poison": [
+  "30",
+  "26"
+ ],
+ "Bonerotdualaxes-slash": [
+  "70",
+  "59"
+ ],
+ "DragonfrostAxe-frost": [
+  "30",
+  "27"
+ ],
+ "DragonfrostAxe-slash": [
+  "80",
+  "73"
+ ],
+ "DragonfrostDualaxes-frost": [
+  "30",
+  "27"
+ ],
+ "DragonfrostDualaxes-slash": [
+  "80",
+  "73"
+ ],
+ "DragonfrostSpear-frost": [
+  "25",
+  "24"
+ ],
+ "DragonfrostSpear-slash": [
+  "30",
+  "29"
+ ],
+ "DragonfrostSpear-pierce": [
+  "45",
+  "42"
+ ],
+ "GoblinKingsKnuckles-fire": [
+  "25",
+  "22"
+ ],
+ "GoblinKingsKnuckles-slash": [
+  "80",
+  "70"
+ ],
+ "GoblinKingGreatsword-fire": [
+  "25",
+  "23"
+ ],
+ "GoblinKingGreatsword-slash": [
+  "125",
+  "112"
+ ],
+ "DreadfireSword-poison": [
+  "25",
+  "23"
+ ],
+ "DreadfireSword-fire": [
+  "25",
+  "23"
+ ],
+ "DreadfireSword-slash": [
+  "145",
+  "134"
+ ],
+ "DualDreadfireSword-poison": [
+  "25",
+  "23"
+ ],
+ "DualDreadfireSword-fire": [
+  "25",
+  "23"
+ ],
+ "DualDreadfireSword-slash": [
+  "145",
+  "134"
+ ],
+ "DreadfireGreatsword-poison": [
+  "30",
+  "26"
+ ],
+ "DreadfireGreatsword-fire": [
+  "30",
+  "26"
+ ],
+ "DreadfireGreatsword-slash": [
+  "180",
+  "158"
+ ],
+ "DreadfireSpear-poison": [
+  "25",
+  "23"
+ ],
+ "DreadfireSpear-fire": [
+  "25",
+  "23"
+ ],
+ "DreadfireSpear-pierce": [
+  "150",
+  "134"
+ ],
+ "DraugrClaw-poison": [
+  "30",
+  "25"
+ ],
+ "DraugrClaw-spirit": [
+  "40",
+  "33"
+ ],
+ "DraugrClaw-pierce": [
+  "140",
+  "117"
+ ],
+ "JotunsDualaxes-poison": [
+  "30",
+  "27"
+ ],
+ "JotunsDualaxes-slash": [
+  "120",
+  "108"
+ ],
+ "Jotunbattleaxe-poison": [
+  "13",
+  "12"
+ ],
+ "Jotunbattleaxe-slash": [
+  "140",
+  "133"
+ ],
+ "CrystalAxe-spirit": [
+  "30",
+  "26"
+ ],
+ "CrystalAxe-slash": [
+  "80",
+  "69"
+ ],
+ "Crystaldualaxes-spirit": [
+  "30",
+  "26"
+ ],
+ "Crystaldualaxes-slash": [
+  "80",
+  "69"
+ ],
+ "Silverknives-spirit": [
+  "12",
+  "10"
+ ],
+ "Silverknives-slash": [
+  "34",
+  "29"
+ ],
+ "Silverknives-pierce": [
+  "34",
+  "29"
+ ],
+ "AntlerBattleaxe-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "AntlerBattleaxe-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Blackmetaldualaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Blackmetaldualaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BlackmetalGreataxe(Legacy)-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BlackmetalGreataxe(Legacy)-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "BonerotAxe-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "BonerotAxe-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "Bonerotdualaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Bonerotdualaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BronzeDoubleaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "BronzeDoubleaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "CrystalAxe-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "CrystalAxe-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "Crystaldualaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Crystaldualaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DragonfrostAxe-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "DragonfrostAxe-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "DragonfrostDualaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DragonfrostDualaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "FlametalAxe-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "FlametalAxe-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "FlametalBattleaxe-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "FlametalBattleaxe-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "FlametalLightningAxe-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "FlametalLightningAxe-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "FlametalLightningBattleaxe-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "FlametalLightningBattleaxe-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "FlametalPrimalAxe-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "FlametalPrimalAxe-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "FlametalPrimalBattleaxe-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "FlametalPrimalBattleaxe-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Flintaxe-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "Flintaxe-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "FlintDoubleaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "FlintDoubleaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Flintgreataxe-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Flintgreataxe-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "HerkirsWrath-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "HerkirsWrath-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "IronDoubleaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "IronDoubleaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "JotunBane-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "JotunBane-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "Jotunbattleaxe-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Jotunbattleaxe-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "JotunsDualaxes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "JotunsDualaxes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "TimberGreataxe-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "TimberGreataxe-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Bronzeknuckles-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Bronzeknuckles-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "ColossusFists-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "ColossusFists-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DvergrKnuckles-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DvergrKnuckles-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Flintknuckles-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Flintknuckles-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "GoblinKingsKnuckles-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "GoblinKingsKnuckles-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Ironknuckles-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Ironknuckles-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "PrimalRams-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "PrimalRams-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "ThunderSpikes-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "ThunderSpikes-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Blackmarblemace-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "Blackmarblemace-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "BronzeSledge-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BronzeSledge-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Deathblow-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Deathblow-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Earthshaker-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Earthshaker-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Flametalsledge-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Flametalsledge-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "SilverSledge-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "SilverSledge-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "SkullSledge-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "SkullSledge-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "SkyShatterer-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "SkyShatterer-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Thundermaker-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Thundermaker-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "VineSledge-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "VineSledge-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "Abyssalknives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Abyssalknives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Abyssalknives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "Abyssalknives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "AntlerKnife-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "AntlerKnife-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "AntlerKnife-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "AntlerKnife-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "AssassinKnives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "AssassinKnives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "AssassinKnives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "AssassinKnives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "AssassinPrimalKnives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "AssassinPrimalKnives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "AssassinPrimalKnives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "AssassinPrimalKnives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "AssassinThunderKnives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "AssassinThunderKnives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "AssassinThunderKnives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "AssassinThunderKnives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "Blackmetalknives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Blackmetalknives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Blackmetalknives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "Blackmetalknives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "BonerotKnife-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "BonerotKnife-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BonerotKnife-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "BonerotKnife-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "CarapaceKnife-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "CarapaceKnife-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "CarapaceKnife-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "CarapaceKnife-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "CopperKnives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "CopperKnives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "CopperKnives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "CopperKnives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "DragonfrostKnife-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DragonfrostKnife-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DragonfrostKnife-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "DragonfrostKnife-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "Dragonfrostknives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Dragonfrostknives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Dragonfrostknives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "Dragonfrostknives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "Flametalknife-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Flametalknife-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Flametalknife-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "Flametalknife-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "Flintknives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Flintknives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Flintknives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "Flintknives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "Hati-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Hati-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Hati-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "Hati-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "IronDagger-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "IronDagger-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "IronDagger-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "IronDagger-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "IronKnives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "IronKnives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "IronKnives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "IronKnives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "PrimalFlametalKnife-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "PrimalFlametalKnife-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "PrimalFlametalKnife-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "PrimalFlametalKnife-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "Silverknives-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "Silverknives-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "Silverknives-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "Silverknives-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "ThunderingFlametalKnife-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "ThunderingFlametalKnife-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "ThunderingFlametalKnife-block_adrenaline": [
+  "2",
+  "3"
+ ],
+ "ThunderingFlametalKnife-parry_adrenaline": [
+  "5",
+  "7"
+ ],
+ "DualBlackmarblemace-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualBlackmarblemace-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualBronzeMace-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualBronzeMace-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualClub-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualClub-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualFlametalMace-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualFlametalMace-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualFlintMace-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualFlintMace-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualFrostner-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualFrostner-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualIronMace-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualIronMace-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualKlossen-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualKlossen-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualPorcupine-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualPorcupine-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualStormStar-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualStormStar-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualVineMace-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualVineMace-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "FlintMace-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "FlintMace-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "VineMace-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "VineMace-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "BlackmetalSpear-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "DragonfrostSpear-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "FlintSpear-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "AbyssalSword-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "AbyssalSword-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "AntlerGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "AntlerGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "AntlerSword-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "AntlerSword-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "BlackmetalGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BlackmetalGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "BonerotGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BonerotGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "BonerotSword-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "BonerotSword-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "BronzeGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "BronzeGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "CarapaceSword-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "CarapaceSword-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "DragonfrostGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DragonfrostGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "DragonfrostSword-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "DragonfrostSword-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "DualAbyssalSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualAbyssalSword-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualAntlerSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualAntlerSword-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualBlackMetalSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualBlackMetalSword-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualBonerotSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualBonerotSword-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualBronzeSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualBronzeSword-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualCarapaceSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualCarapaceSword-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualDragonfrostSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualDragonfrostSword-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualDyrnwyn-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualDyrnwyn-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualFlintSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualFlintSword-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualIronSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualIronSword-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualMistwalker-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualMistwalker-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualNidhogg-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualNidhogg-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualNidhoggtheBleeding-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualNidhoggtheBleeding-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualNidhoggthePrimal-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualNidhoggthePrimal-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualNidhoggtheThundering-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualNidhoggtheThundering-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualSilverSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualSilverSword-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "DualVineSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualVineSword-secondary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "DualWoodenSword-primary_attack_adrenaline": [
+  "1",
+  "2"
+ ],
+ "DualWoodenSword-secondary_attack_adrenaline": [
+  "3",
+  "4"
+ ],
+ "FlintGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "FlintGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "FlintSword-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "FlintSword-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "GoblinKingGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "GoblinKingGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "IronGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "IronGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "PincerGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "PincerGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "SilverRunicGreatsword-primary_attack_adrenaline": [
+  "1",
+  "4"
+ ],
+ "SilverRunicGreatsword-secondary_attack_adrenaline": [
+  "1",
+  "6"
+ ],
+ "VineSword-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ],
+ "VineSword-secondary_attack_adrenaline": [
+  "1",
+  "5"
+ ],
+ "QueenHealthRegen": [
+  "1.3",
+  "1"
+ ],
+ "QueenEitrRegen": [
+  "2.5",
+  "1"
+ ],
+ "BlackmetalSpear-projectile_adrenaline": [
+  "2",
+  "5"
+ ],
+ "DragonfrostSpear-projectile_adrenaline": [
+  "2",
+  "5"
+ ],
+ "FlintSpear-projectile_adrenaline": [
+  "2",
+  "5"
+ ],
+ "DreadfireSpear-projectile_adrenaline": [
+  "2",
+  "5"
+ ],
+ "DreadfireSpear-primary_attack_adrenaline": [
+  "1",
+  "3"
+ ]
+}

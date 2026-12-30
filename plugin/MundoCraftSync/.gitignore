@@ -1,0 +1,8 @@
+__pycache__/
+*.dll
+*.exe
+*.zip
+*.r2z
+!release/*.zip
+!release/*.r2z
+server/
